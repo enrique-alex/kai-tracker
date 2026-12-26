@@ -1,12 +1,21 @@
-import { useState } from 'react';
-import { CheckCheck, CloudUpload, PlayCircle, ShieldAlert, ShieldCheck } from 'lucide-react';
-import { BASE_WORKOUTS, WEEKS_META } from '../data/program';
-import type { ExerciseLog, WeekId } from '../types/workout';
-import { triggerHapticTap } from '../utils/audio';
+import { useEffect, useRef, useState } from 'react';
 import {
-  applyOsgoodKneeRule,
-  computeExerciseTonnage,
-} from '../utils/calculations';
+  CheckCheck,
+  ChevronDown,
+  ChevronUp,
+  CloudUpload,
+  Play,
+  ShieldAlert,
+} from 'lucide-react';
+import { BASE_WORKOUTS, WEEKS_META } from '../data/program';
+import type { AppPreferences, ExerciseLog, WeekId } from '../types/workout';
+import {
+  playSessionCompleteSound,
+  playValidationSound,
+  triggerHapticTap,
+  unlockAudio,
+} from '../utils/audio';
+import { applyOsgoodKneeRule, computeExerciseTonnage } from '../utils/calculations';
 import { ExerciseCard } from './ExerciseCard';
 import { GuidedRoutineModal } from './GuidedRoutineModal';
 
@@ -16,6 +25,7 @@ interface WorkoutViewProps {
   logs: Record<string, ExerciseLog>;
   sessionKneeCheck: Record<string, number>;
   hasSyncConfigured: boolean;
+  preferences: AppPreferences;
   onSelectWeek: (weekId: WeekId) => void;
   onSelectWorkout: (wIdx: number) => void;
   onUpdateLog: (key: string, next: ExerciseLog) => void;
@@ -23,6 +33,7 @@ interface WorkoutViewProps {
   onToggleAllWorkout: (weekId: WeekId, wIdx: number, markDone: boolean) => void;
   onStartRestTimer: (seconds: number, label: string) => void;
   onSyncNow: () => void;
+  onRoutineModalActiveChange: (active: boolean) => void;
 }
 
 export function WorkoutView({
@@ -31,6 +42,7 @@ export function WorkoutView({
   logs,
   sessionKneeCheck,
   hasSyncConfigured,
+  preferences,
   onSelectWeek,
   onSelectWorkout,
   onUpdateLog,
@@ -38,8 +50,24 @@ export function WorkoutView({
   onToggleAllWorkout,
   onStartRestTimer,
   onSyncNow,
+  onRoutineModalActiveChange,
 }: WorkoutViewProps) {
   const [routineModal, setRoutineModal] = useState<'knee' | 'posture' | null>(null);
+  const [showDirective, setShowDirective] = useState(false);
+
+  const exerciseRefs = useRef<Array<HTMLDivElement | null>>([]);
+  const scrollTimeoutRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    onRoutineModalActiveChange(routineModal !== null);
+  }, [routineModal, onRoutineModalActiveChange]);
+
+  useEffect(() => {
+    return () => {
+      onRoutineModalActiveChange(false);
+      if (scrollTimeoutRef.current) window.clearTimeout(scrollTimeoutRef.current);
+    };
+  }, [onRoutineModalActiveChange]);
 
   const weekMeta = WEEKS_META.find((w) => w.id === selectedWeekId) ?? WEEKS_META[0];
   const workout = BASE_WORKOUTS[selectedWorkoutIdx] ?? BASE_WORKOUTS[0];
@@ -66,112 +94,187 @@ export function WorkoutView({
   });
 
   const allWorkoutDone = sessionExDone === workout.exercises.length;
+  const sessionProgressPct =
+    workout.exercises.length > 0 ? Math.round((sessionExDone / workout.exercises.length) * 100) : 0;
+
+  const handleExerciseValidated = (
+    exerciseIdx: number,
+    restSeconds: number,
+    label: string
+  ) => {
+    const willBeComplete = workout.exercises.every(
+      (_, idx) => idx === exerciseIdx || logs[`${selectedWeekId}_${selectedWorkoutIdx}_${idx}`]?.done
+    );
+
+    if (willBeComplete) {
+      playSessionCompleteSound(preferences);
+    } else {
+      playValidationSound(preferences);
+    }
+
+    onStartRestTimer(restSeconds, label);
+
+    if (willBeComplete) return;
+
+    // Find next uncompleted exercise (forward first, then wrap)
+    let nextIdx = -1;
+    for (let i = exerciseIdx + 1; i < workout.exercises.length; i++) {
+      if (!logs[`${selectedWeekId}_${selectedWorkoutIdx}_${i}`]?.done) {
+        nextIdx = i;
+        break;
+      }
+    }
+    if (nextIdx === -1) {
+      for (let i = 0; i < exerciseIdx; i++) {
+        if (!logs[`${selectedWeekId}_${selectedWorkoutIdx}_${i}`]?.done) {
+          nextIdx = i;
+          break;
+        }
+      }
+    }
+
+    if (nextIdx >= 0) {
+      if (scrollTimeoutRef.current) window.clearTimeout(scrollTimeoutRef.current);
+      scrollTimeoutRef.current = window.setTimeout(() => {
+        const el = exerciseRefs.current[nextIdx];
+        if (el && typeof el.scrollIntoView === 'function') {
+          el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+      }, 140);
+    }
+  };
 
   return (
-    <div className="section-stack">
-      {/* Week Selector */}
-      <div>
-        <div className="pill-scroller">
-          {WEEKS_META.map((w) => {
-            const active = w.id === selectedWeekId;
-            let doneCount = 0;
-            BASE_WORKOUTS.forEach((wo, wIdx) => {
-              wo.exercises.forEach((_, eIdx) => {
-                if (logs[`${w.id}_${wIdx}_${eIdx}`]?.done) doneCount++;
-              });
-            });
-            return (
-              <button
-                key={w.id}
-                type="button"
-                onClick={() => {
-                  triggerHapticTap();
-                  onSelectWeek(w.id);
-                }}
-                className={`week-pill ${active ? 'active' : ''}`}
-              >
-                <span className="week-pill-label" style={{ color: active ? '#fb923c' : '#f8fafc' }}>
-                  {w.id} {w.isDeload ? '• DELOAD' : w.isPeak ? '• PIC' : ''}
-                </span>
-                <span className="week-pill-meta">
-                  {doneCount}/28 exos
-                </span>
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Session Selector */}
-        <div className="session-tabs">
-          {BASE_WORKOUTS.map((wo, idx) => {
-            const active = idx === selectedWorkoutIdx;
-            const exDone = wo.exercises.filter((_, eIdx) => logs[`${selectedWeekId}_${idx}_${eIdx}`]?.done).length;
-            const isComplete = exDone === wo.exercises.length;
-            const shortDay = wo.day.split(' : ')[0].slice(0, 3);
-            const splitName = wo.id.includes('lun')
-              ? 'Haut A'
-              : wo.id.includes('mar')
-              ? 'Bas A+3D'
-              : wo.id.includes('jeu')
-              ? 'Haut B'
-              : 'Bas B+3D';
-
-            return (
-              <button
-                key={wo.id}
-                type="button"
-                onClick={() => {
-                  triggerHapticTap();
-                  onSelectWorkout(idx);
-                }}
-                className={`session-tab ${active ? 'active' : ''} ${isComplete ? 'completed' : ''}`}
-              >
-                <span className="session-tab-day" style={{ color: active ? '#fb923c' : isComplete ? '#34d399' : '#f8fafc' }}>
-                  {shortDay} • {splitName}
-                </span>
-                <span className="session-tab-sub">{exDone}/7</span>
-              </button>
-            );
-          })}
-        </div>
+    <div className="editorial-flow">
+      {/* 2px Session Progress Hairline */}
+      <div className="session-progress-track" aria-hidden="true">
+        <div
+          className={`session-progress-fill ${allWorkoutDone ? 'complete' : ''}`}
+          style={{ width: `${sessionProgressPct}%` }}
+        />
       </div>
 
-      {/* Week & Session Header Card */}
-      <section className="card">
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-            <span className="badge badge-orange">RPE Cible {weekMeta.rpeTarget}</span>
-            {weekMeta.isDeload && <span className="badge badge-emerald">Deload -20%</span>}
-            {weekMeta.isPeak && <span className="badge badge-rose">Semaine Pic</span>}
+      {/* Week Selector */}
+      <div className="pill-scroller" role="tablist" aria-label="Semaines Winter Arc">
+        {WEEKS_META.map((w) => {
+          const active = w.id === selectedWeekId;
+          let doneCount = 0;
+          BASE_WORKOUTS.forEach((wo, wIdx) => {
+            wo.exercises.forEach((_, eIdx) => {
+              if (logs[`${w.id}_${wIdx}_${eIdx}`]?.done) doneCount++;
+            });
+          });
+          return (
+            <button
+              key={w.id}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => {
+                triggerHapticTap();
+                onSelectWeek(w.id);
+              }}
+              className={`week-pill ${active ? 'active' : ''}`}
+            >
+              <span className="week-pill-label">
+                {w.id}
+                {w.isDeload ? ' · D' : w.isPeak ? ' · P' : ''}
+              </span>
+              <span className="week-pill-meta">{doneCount}/28</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* 4-Day Session Tab Strip */}
+      <div className="session-tabs" role="tablist" aria-label="Séances de la semaine">
+        {BASE_WORKOUTS.map((wo, idx) => {
+          const active = idx === selectedWorkoutIdx;
+          const exDone = wo.exercises.filter(
+            (_, eIdx) => logs[`${selectedWeekId}_${idx}_${eIdx}`]?.done
+          ).length;
+          const isComplete = exDone === wo.exercises.length;
+          const shortDay = wo.day.split(' : ')[0].slice(0, 3);
+          const dayLabel = shortDay.charAt(0) + shortDay.slice(1).toLowerCase();
+          const splitName = wo.id.includes('lun')
+            ? 'Haut A'
+            : wo.id.includes('mar')
+            ? 'Bas A'
+            : wo.id.includes('jeu')
+            ? 'Haut B'
+            : 'Bas B';
+
+          return (
+            <button
+              key={wo.id}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => {
+                triggerHapticTap();
+                onSelectWorkout(idx);
+              }}
+              className={`session-tab ${active ? 'active' : ''} ${isComplete ? 'completed' : ''}`}
+            >
+              <span className="session-tab-day">
+                {isComplete && <span className="status-dot" aria-hidden="true" />}
+                {dayLabel} · {splitName}
+              </span>
+              <span className="session-tab-sub">{exDone}/7</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Compact Editorial Session Header */}
+      <section style={{ padding: '16px 0 12px' }}>
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'flex-start',
+            gap: 12,
+          }}
+        >
+          <div style={{ minWidth: 0, flex: 1 }}>
+            <h2
+              style={{
+                margin: 0,
+                fontSize: 19,
+                fontWeight: 700,
+                letterSpacing: '-0.02em',
+                color: 'var(--text-primary)',
+                lineHeight: 1.2,
+              }}
+            >
+              {workout.day}
+            </h2>
+            <p
+              style={{
+                margin: '4px 0 0',
+                fontSize: 12.5,
+                color: 'var(--text-secondary)',
+                lineHeight: 1.35,
+              }}
+            >
+              {workout.subtitle}
+            </p>
           </div>
 
           <div style={{ textAlign: 'right', flexShrink: 0 }} className="mono">
-            <div style={{ fontSize: 16, fontWeight: 900, color: '#38bdf8' }}>
+            <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--text-primary)' }}>
               {sessionTonnage.toLocaleString('fr-FR')} kg
             </div>
-            <div style={{ fontSize: 10.5, color: '#94a3b8' }}>
-              {sessionSetsDone}/{sessionSetsPlanned} séries
+            <div style={{ fontSize: 10.5, color: 'var(--text-muted)', marginTop: 2 }}>
+              {sessionSetsDone}/{sessionSetsPlanned} · RPE {weekMeta.rpeTarget}
             </div>
           </div>
         </div>
 
-        <h2 style={{ margin: '10px 0 4px', fontSize: 17, fontWeight: 900, color: '#f8fafc' }}>
-          {workout.day}
-        </h2>
-        <p style={{ margin: 0, fontSize: 12.5, color: '#cbd5e1' }}>{workout.subtitle}</p>
-
-        <p style={{ margin: '10px 0 0', fontSize: 11.5, color: '#94a3b8', lineHeight: 1.45 }}>
-          <strong style={{ color: '#fb923c' }}>Directive {weekMeta.id} :</strong> {weekMeta.directive}
-        </p>
-
-        {/* Routine Timer Action */}
+        {/* Compact Directive Toggle + Direct Routine Launch */}
         <div
           style={{
             marginTop: 12,
-            padding: '10px 12px',
-            borderRadius: 12,
-            background: 'var(--bg-input)',
-            border: '1px solid var(--border-subtle)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
@@ -179,54 +282,104 @@ export function WorkoutView({
             flexWrap: 'wrap',
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flex: 1, minWidth: 200 }}>
-            <ShieldCheck size={18} color={workout.routineType === 'knee' ? '#38bdf8' : '#10b981'} style={{ flexShrink: 0 }} />
-            <span style={{ fontSize: 11.5, color: '#cbd5e1', lineHeight: 1.35 }}>
-              {workout.routineNote}
-            </span>
-          </div>
+          <button
+            type="button"
+            onClick={() => setShowDirective((s) => !s)}
+            className="btn-ghost-link"
+            aria-expanded={showDirective}
+          >
+            Directive {weekMeta.id}
+            {weekMeta.isDeload ? ' · Deload' : weekMeta.isPeak ? ' · Pic' : ''}
+            {showDirective ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+          </button>
+
           <button
             type="button"
             onClick={() => {
+              unlockAudio();
               triggerHapticTap();
               setRoutineModal(workout.routineType);
             }}
-            className="btn-secondary"
-            style={{ minHeight: 38, fontSize: 12, padding: '0 12px' }}
+            className="timer-chip accent"
+            style={{ minHeight: 32, padding: '0 10px' }}
           >
-            <PlayCircle size={15} color="#fb923c" />
-            Lancer chrono ({workout.routineType === 'knee' ? '6 min' : '8 min'})
+            <Play size={11} />
+            {workout.routineType === 'knee' ? 'Échauff. genou · 6 min' : 'Posture · 8 min'}
           </button>
         </div>
 
-        {/* Pre-Session Osgood Knee Check for Tuesday & Friday */}
+        {showDirective && (
+          <div
+            style={{
+              marginTop: 10,
+              padding: '10px 12px',
+              borderLeft: '2px solid var(--accent-vermilion)',
+              background: 'var(--bg-surface)',
+              fontSize: 12.5,
+              color: 'var(--text-secondary)',
+              lineHeight: 1.5,
+            }}
+          >
+            <div>{weekMeta.directive}</div>
+            <div style={{ marginTop: 6, fontSize: 11.5, color: 'var(--text-muted)' }}>
+              {workout.routineNote}
+            </div>
+          </div>
+        )}
+
+        {/* Calm Inline Osgood Knee Check (Tuesday & Friday) */}
         {workout.routineType === 'knee' && (
           <div
             style={{
-              marginTop: 12,
-              padding: '12px',
-              borderRadius: 12,
-              background:
-                osgood.level === 'red'
-                  ? 'var(--accent-rose-dim)'
-                  : osgood.level === 'amber'
-                  ? 'var(--accent-amber-dim)'
-                  : 'rgba(16, 185, 129, 0.09)',
-              border: `1px solid ${
-                osgood.level === 'red'
-                  ? 'rgba(244,63,94,0.4)'
-                  : osgood.level === 'amber'
-                  ? 'rgba(245,158,11,0.4)'
-                  : 'rgba(16,185,129,0.28)'
-              }`,
+              marginTop: 14,
+              paddingTop: 12,
+              borderTop: '1px solid var(--border-subtle)',
             }}
           >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-              <span style={{ fontSize: 12, fontWeight: 800, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                <ShieldAlert size={15} /> Check Douleur Genou (Osgood) avant séance :
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                gap: 8,
+              }}
+            >
+              <span
+                style={{
+                  fontSize: 11.5,
+                  fontWeight: 600,
+                  color: 'var(--text-secondary)',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 6,
+                }}
+              >
+                <ShieldAlert
+                  size={13}
+                  color={
+                    osgood.level === 'red'
+                      ? 'var(--accent-crimson-bright)'
+                      : osgood.level === 'amber'
+                      ? 'var(--accent-amber-bright)'
+                      : 'var(--accent-jade-bright)'
+                  }
+                />
+                Douleur genou avant séance
               </span>
-              <span className="mono" style={{ fontSize: 12, fontWeight: 800 }}>
-                {kneeScore} / 10
+              <span
+                className="mono"
+                style={{
+                  fontSize: 11.5,
+                  fontWeight: 700,
+                  color:
+                    osgood.level === 'red'
+                      ? 'var(--accent-crimson-bright)'
+                      : osgood.level === 'amber'
+                      ? 'var(--accent-amber-bright)'
+                      : 'var(--accent-jade-bright)',
+                }}
+              >
+                {kneeScore}/10
               </span>
             </div>
 
@@ -245,9 +398,14 @@ export function WorkoutView({
                     style={
                       selected
                         ? {
-                            background: score >= 5 ? '#f43f5e' : score >= 3 ? '#f59e0b' : '#10b981',
+                            background:
+                              score >= 5
+                                ? 'var(--accent-crimson)'
+                                : score >= 3
+                                ? 'var(--accent-amber)'
+                                : 'var(--accent-jade)',
                             borderColor: 'transparent',
-                            color: '#070b14',
+                            color: 'var(--bg-canvas)',
                           }
                         : undefined
                     }
@@ -258,50 +416,76 @@ export function WorkoutView({
               })}
             </div>
 
-            <div style={{ marginTop: 8, fontSize: 11.5, color: '#e2e8f0', lineHeight: 1.4 }}>
-              <strong>{osgood.title} :</strong> {osgood.action}
+            <div
+              style={{
+                marginTop: 7,
+                fontSize: 11.5,
+                color:
+                  osgood.level === 'red'
+                    ? 'var(--accent-crimson-bright)'
+                    : osgood.level === 'amber'
+                    ? 'var(--accent-amber-bright)'
+                    : 'var(--text-muted)',
+                lineHeight: 1.4,
+              }}
+            >
+              {osgood.level === 'green' ? osgood.title : `${osgood.title} — ${osgood.action}`}
             </div>
           </div>
         )}
       </section>
 
       {/* Exercises List */}
-      <div className="section-stack">
+      <div className="exercise-list">
         {workout.exercises.map((ex, eIdx) => {
           const key = `${selectedWeekId}_${selectedWorkoutIdx}_${eIdx}`;
           const log = logs[key];
           if (!log) return null;
           return (
-            <ExerciseCard
+            <div
               key={key}
-              weekId={selectedWeekId}
-              workoutIdx={selectedWorkoutIdx}
-              exerciseIdx={eIdx}
-              exercise={ex}
-              log={log}
-              allLogs={logs}
-              kneeScore={workout.routineType === 'knee' ? kneeScore : 0}
-              onUpdateLog={(next) => {
-                onUpdateLog(key, next);
+              ref={(el) => {
+                exerciseRefs.current[eIdx] = el;
               }}
-              onStartRestTimer={onStartRestTimer}
-            />
+            >
+              <ExerciseCard
+                weekId={selectedWeekId}
+                workoutIdx={selectedWorkoutIdx}
+                exerciseIdx={eIdx}
+                exercise={ex}
+                log={log}
+                allLogs={logs}
+                kneeScore={workout.routineType === 'knee' ? kneeScore : 0}
+                preferences={preferences}
+                onUpdateLog={(next) => onUpdateLog(key, next)}
+                onExerciseValidated={handleExerciseValidated}
+                onStartRestTimer={onStartRestTimer}
+              />
+            </div>
           );
         })}
       </div>
 
-      {/* Bottom Session Completion & Sync Actions */}
-      <div style={{ display: 'grid', gridTemplateColumns: hasSyncConfigured ? '1fr 1fr' : '1fr', gap: 10 }}>
+      {/* Bottom Session Actions */}
+      <div
+        style={{
+          marginTop: 18,
+          display: 'grid',
+          gridTemplateColumns: hasSyncConfigured ? '1fr 1fr' : '1fr',
+          gap: 10,
+        }}
+      >
         <button
           type="button"
           onClick={() => {
+            unlockAudio();
             triggerHapticTap();
             onToggleAllWorkout(selectedWeekId, selectedWorkoutIdx, !allWorkoutDone);
           }}
           className={allWorkoutDone ? 'btn-secondary' : 'btn-primary'}
         >
-          <CheckCheck size={18} />
-          {allWorkoutDone ? 'Réinitialiser la séance' : 'Valider toute la séance (7/7)'}
+          <CheckCheck size={16} />
+          {allWorkoutDone ? 'Réinitialiser la séance' : 'Valider la séance (7/7)'}
         </button>
 
         {hasSyncConfigured && (
@@ -312,16 +496,19 @@ export function WorkoutView({
               onSyncNow();
             }}
             className="btn-secondary"
-            style={{ borderColor: 'rgba(56,189,248,0.45)', color: '#38bdf8' }}
           >
-            <CloudUpload size={18} />
-            Envoyer vers Google Sheet
+            <CloudUpload size={16} />
+            Envoyer au Sheet
           </button>
         )}
       </div>
 
       {routineModal && (
-        <GuidedRoutineModal routineType={routineModal} onClose={() => setRoutineModal(null)} />
+        <GuidedRoutineModal
+          routineType={routineModal}
+          preferences={preferences}
+          onClose={() => setRoutineModal(null)}
+        />
       )}
     </div>
   );

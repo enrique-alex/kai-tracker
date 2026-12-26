@@ -1,15 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Activity,
-  CheckCircle2,
+  BarChart2,
+  Check,
   Cloud,
   CloudOff,
   Dumbbell,
-  LayoutDashboard,
-  Settings,
+  SlidersHorizontal,
   WifiOff,
 } from 'lucide-react';
 import { BiometricsView } from './components/BiometricsView';
+import { BrandMark } from './components/BrandMark';
 import { OverviewView } from './components/OverviewView';
 import { RestTimerBar } from './components/RestTimerBar';
 import { SettingsView } from './components/SettingsView';
@@ -29,6 +30,7 @@ import {
   validateAndSanitizeBackupJSON,
 } from './services/storage';
 import type {
+  AppPreferences,
   AppState,
   BiometricEntry,
   ExerciseLog,
@@ -37,7 +39,14 @@ import type {
   TabRoute,
   WeekId,
 } from './types/workout';
-import { playTimerFinishedChime, triggerHapticTap } from './utils/audio';
+import {
+  playCountdownTick,
+  playSessionCompleteSound,
+  playTimerFinishedSound,
+  shouldEmitCountdownTick,
+  triggerHapticTap,
+  unlockAudio,
+} from './utils/audio';
 import {
   aggregateHybridSets,
   buildDefaultSetLogs,
@@ -47,6 +56,8 @@ import {
   parseSheetNoteToSets,
   toNumeric,
 } from './utils/calculations';
+import { sendTimerFinishedNotification } from './utils/notifications';
+import { useWakeLock } from './utils/wakeLock';
 
 interface TimerState {
   active: boolean;
@@ -65,6 +76,7 @@ export function App() {
   const [toast, setToast] = useState<string | null>(null);
   const [isSyncing, setIsSyncing] = useState(false);
   const [remoteDefaultPinWarn, setRemoteDefaultPinWarn] = useState(false);
+  const [routineModalActive, setRoutineModalActive] = useState(false);
 
   const [timer, setTimer] = useState<TimerState>({
     active: false,
@@ -85,7 +97,13 @@ export function App() {
 
   const toastTimeoutRef = useRef<number | null>(null);
   const chimePlayedRef = useRef(false);
+  const lastCountdownSecRef = useRef<number | null>(null);
   const autoSyncTimerRef = useRef<number | null>(null);
+
+  // Keep screen awake only while a rest timer or guided routine is actively running
+  useWakeLock(
+    state.preferences.wakeLockEnabled && ((timer.active && timer.isRunning) || routineModalActive)
+  );
 
   const commitState = useCallback((updater: AppState | ((prev: AppState) => AppState)) => {
     setState((prev) => {
@@ -99,7 +117,7 @@ export function App() {
   const notify = useCallback((msg: string) => {
     setToast(msg);
     if (toastTimeoutRef.current) window.clearTimeout(toastTimeoutRef.current);
-    toastTimeoutRef.current = window.setTimeout(() => setToast(null), 3400);
+    toastTimeoutRef.current = window.setTimeout(() => setToast(null), 3200);
   }, []);
 
   // Persist pending offline ops into dirty sets on mount
@@ -113,7 +131,12 @@ export function App() {
       } else if (op.type === 'all') {
         Object.keys(stateRef.current.logs).forEach((k) => {
           const entry = stateRef.current.logs[k];
-          if (entry.done || entry.actualWeight !== '' || entry.actualReps !== '' || entry.actualRpe !== '') {
+          if (
+            entry.done ||
+            entry.actualWeight !== '' ||
+            entry.actualReps !== '' ||
+            entry.actualRpe !== ''
+          ) {
             dirtyKeysRef.current.add(k);
           }
         });
@@ -139,16 +162,20 @@ export function App() {
   useEffect(() => {
     const goOnline = () => {
       setIsOnline(true);
-      notify('Réseau retrouvé — synchronisation en cours...');
+      notify('Réseau retrouvé — synchronisation...');
       window.setTimeout(() => {
-        if (dirtyKeysRef.current.size > 0 || dirtyBioRef.current || stateRef.current.pendingQueue.length > 0) {
+        if (
+          dirtyKeysRef.current.size > 0 ||
+          dirtyBioRef.current ||
+          stateRef.current.pendingQueue.length > 0
+        ) {
           flushSyncRef.current?.(false);
         }
       }, 450);
     };
     const goOffline = () => {
       setIsOnline(false);
-      notify('Mode hors-ligne actif : tes saisies sont sauvegardées localement');
+      notify('Hors-ligne — saisies sauvegardées localement');
     };
     window.addEventListener('online', goOnline);
     window.addEventListener('offline', goOffline);
@@ -158,17 +185,26 @@ export function App() {
     };
   }, [notify]);
 
-  // Timestamp-accurate Rest Timer (survives screen lock)
+  // Timestamp-accurate Rest Timer (survives screen lock) with 3-2-1 countdown & notifications
   useEffect(() => {
     if (!timer.active || !timer.isRunning || !timer.targetEndMs) return;
     const syncTick = () => {
       const left = Math.max(0, Math.ceil((timer.targetEndMs! - Date.now()) / 1000));
+      if (shouldEmitCountdownTick(left, lastCountdownSecRef.current)) {
+        lastCountdownSecRef.current = left;
+        playCountdownTick(stateRef.current.preferences, left);
+      }
       setTimer((prev) => {
         if (!prev.isRunning) return prev;
         if (left <= 0) {
           if (!chimePlayedRef.current) {
             chimePlayedRef.current = true;
-            playTimerFinishedChime();
+            lastCountdownSecRef.current = null;
+            playTimerFinishedSound(stateRef.current.preferences);
+            void sendTimerFinishedNotification(
+              prev.label,
+              stateRef.current.preferences.notificationsEnabled
+            );
           }
           return { ...prev, remainingSeconds: 0, isRunning: false, targetEndMs: null };
         }
@@ -184,7 +220,9 @@ export function App() {
   }, [timer.active, timer.isRunning, timer.targetEndMs]);
 
   const startRestTimer = useCallback((seconds: number, label: string) => {
+    unlockAudio();
     chimePlayedRef.current = false;
+    lastCountdownSecRef.current = null;
     setTimer({
       active: true,
       label,
@@ -200,6 +238,7 @@ export function App() {
       if (prev.isRunning) {
         return { ...prev, isRunning: false, targetEndMs: null };
       }
+      unlockAudio();
       return {
         ...prev,
         isRunning: true,
@@ -209,10 +248,12 @@ export function App() {
   };
 
   const adjustTimer = (delta: number) => {
+    unlockAudio();
     setTimer((prev) => {
       const nextRemaining = Math.max(5, prev.remainingSeconds + delta);
       const nextTotal = Math.max(prev.totalSeconds, nextRemaining);
       chimePlayedRef.current = false;
+      lastCountdownSecRef.current = null;
       return {
         ...prev,
         totalSeconds: nextTotal,
@@ -224,7 +265,9 @@ export function App() {
   };
 
   const resetTimer = () => {
+    unlockAudio();
     chimePlayedRef.current = false;
+    lastCountdownSecRef.current = null;
     setTimer((prev) => ({
       ...prev,
       remainingSeconds: prev.totalSeconds,
@@ -241,7 +284,7 @@ export function App() {
         notify(
           current.syncSettings.scriptUrl.trim()
             ? urlErr
-            : 'Configure ton URL Apps Script dans Synchro pour envoyer.'
+            : 'Configure ton URL Apps Script dans Réglages.'
         );
         return;
       }
@@ -261,7 +304,7 @@ export function App() {
             keys: snapshotKeys.length > 0 ? snapshotKeys : undefined,
           }),
         }));
-        notify('Hors-ligne : modification ajoutée à la file de synchro.');
+        notify('Hors-ligne — modification mise en file d’attente.');
         return;
       }
 
@@ -297,7 +340,6 @@ export function App() {
           throw new Error(res.message ?? 'Erreur Apps Script');
         }
 
-        // Ne retire que les clés envoyées dans ce snapshot (les nouvelles modifs restent en attente)
         snapshotKeys.forEach((k) => dirtyKeysRef.current.delete(k));
         if (pushBio) {
           dirtyBioRef.current = false;
@@ -314,7 +356,7 @@ export function App() {
             lastSyncMessage: `Synchronisé (${res.updatedExercises ?? 0} exos, ${res.updatedBiometrics ?? 0} bio)`,
           },
         }));
-        notify('Google Sheet mis à jour !');
+        notify('Google Sheet mis à jour.');
       } catch (err) {
         const msg = err instanceof Error ? err.message : 'Erreur réseau';
         commitState((prev) => ({
@@ -402,7 +444,6 @@ export function App() {
             const normalizedRpe = normalizeRpeValue(remote.actualRpe);
             const parsedNote = parseSheetNoteToSets(remote.sheetNote, existing.sets, remote.done);
 
-            // Préserver la précision locale s'il s'agit exactement du même détail déjà en cache
             let nextSetLogs: SetEntry[] = existing.setLogs;
             let nextUsePerSet = existing.usePerSet;
 
@@ -472,7 +513,9 @@ export function App() {
             lumbarPain: remoteBio.lumbarPain ?? b.lumbarPain,
             nutritionAdherence: remoteBio.nutritionAdherence ?? b.nutritionAdherence,
             creatineWater:
-              typeof remoteBio.creatineWater === 'boolean' ? remoteBio.creatineWater : b.creatineWater,
+              typeof remoteBio.creatineWater === 'boolean'
+                ? remoteBio.creatineWater
+                : b.creatineWater,
             notes: remoteBio.notes ?? b.notes,
           };
         });
@@ -494,7 +537,7 @@ export function App() {
           },
         };
       });
-      notify('Données importées depuis Google Sheets !');
+      notify('Données importées depuis Google Sheets.');
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Erreur import';
       notify(`Échec import : ${msg}`);
@@ -515,6 +558,11 @@ export function App() {
   const handleToggleAllWorkout = (weekId: WeekId, wIdx: number, markDone: boolean) => {
     const wo = BASE_WORKOUTS[wIdx];
     const changedKeys: string[] = [];
+
+    if (markDone) {
+      unlockAudio();
+      playSessionCompleteSound(stateRef.current.preferences);
+    }
 
     commitState((prev) => {
       const nextLogs = { ...prev.logs };
@@ -589,7 +637,7 @@ export function App() {
       return { ...prev, logs: nextLogs };
     });
 
-    notify(markDone ? 'Séance validée à 100% !' : 'Séance réinitialisée');
+    notify(markDone ? 'Séance validée (7/7).' : 'Séance réinitialisée.');
     scheduleAutoSync();
   };
 
@@ -606,6 +654,13 @@ export function App() {
     commitState((prev) => ({
       ...prev,
       syncSettings: { ...prev.syncSettings, ...patch },
+    }));
+  };
+
+  const handleUpdatePreferences = (patch: Partial<AppPreferences>) => {
+    commitState((prev) => ({
+      ...prev,
+      preferences: { ...prev.preferences, ...patch },
     }));
   };
 
@@ -627,10 +682,10 @@ export function App() {
       <header className="top-bar">
         <div className="top-bar-inner">
           <div className="brand-group">
-            <img src="./icon-192.png" alt="Winter Arc" className="brand-icon" />
-            <div style={{ minWidth: 0 }}>
-              <h1 className="brand-title">WINTER ARC • PHASE 3</h1>
-              <p className="brand-sub">S17–S24 • Enrique • Osgood-Proof</p>
+            <BrandMark size={30} />
+            <div className="brand-text">
+              <h1 className="brand-title">Winter Arc</h1>
+              <p className="brand-sub">冬 · Phase 3 · S17–S24</p>
             </div>
           </div>
 
@@ -639,7 +694,11 @@ export function App() {
             onClick={() => {
               if (!hasSyncUrl) {
                 switchTab('settings');
-              } else if (dirtyKeysRef.current.size > 0 || dirtyBioRef.current || state.pendingQueue.length > 0) {
+              } else if (
+                dirtyKeysRef.current.size > 0 ||
+                dirtyBioRef.current ||
+                state.pendingQueue.length > 0
+              ) {
                 executeSync(false);
               } else {
                 executeSync(true);
@@ -657,33 +716,37 @@ export function App() {
           >
             {!isOnline ? (
               <>
-                <WifiOff size={14} /> Hors-ligne
+                <WifiOff size={13} /> Hors-ligne
               </>
             ) : isSyncing ? (
               <>
-                <Cloud size={14} /> Synchro...
+                <Cloud size={13} /> Synchro…
               </>
             ) : state.pendingQueue.length > 0 ? (
               <>
-                <Cloud size={14} /> Envoyer ({state.pendingQueue.length})
+                <Cloud size={13} /> File ({state.pendingQueue.length})
               </>
             ) : hasSyncUrl ? (
               <>
-                <CheckCircle2 size={14} /> Sheet lié
+                <Check size={13} /> Synchro OK
               </>
             ) : (
               <>
-                <CloudOff size={14} /> Lier Sheet
+                <CloudOff size={13} /> Lier Sheet
               </>
             )}
           </button>
         </div>
       </header>
 
-      {/* Toast Notification */}
+      {/* Editorial Toast Notification */}
       {toast && (
         <div className="toast-banner" role="status" aria-live="polite">
-          <span>⚡</span>
+          {!isOnline ? (
+            <WifiOff size={13} color="var(--accent-crimson-bright)" style={{ flexShrink: 0 }} />
+          ) : (
+            <Check size={13} color="var(--accent-jade-bright)" style={{ flexShrink: 0 }} />
+          )}
           <span>{toast}</span>
         </div>
       )}
@@ -697,8 +760,11 @@ export function App() {
             logs={state.logs}
             sessionKneeCheck={state.sessionKneeCheck}
             hasSyncConfigured={hasSyncUrl}
+            preferences={state.preferences}
             onSelectWeek={(weekId) => commitState((prev) => ({ ...prev, selectedWeekId: weekId }))}
-            onSelectWorkout={(wIdx) => commitState((prev) => ({ ...prev, selectedWorkoutIdx: wIdx }))}
+            onSelectWorkout={(wIdx) =>
+              commitState((prev) => ({ ...prev, selectedWorkoutIdx: wIdx }))
+            }
             onUpdateLog={handleUpdateLog}
             onUpdateKneeCheck={(sessionKey, score) =>
               commitState((prev) => ({
@@ -708,7 +774,10 @@ export function App() {
             }
             onToggleAllWorkout={handleToggleAllWorkout}
             onStartRestTimer={startRestTimer}
-            onSyncNow={() => handleSyncSessionOrDirty(state.selectedWeekId, state.selectedWorkoutIdx)}
+            onSyncNow={() =>
+              handleSyncSessionOrDirty(state.selectedWeekId, state.selectedWorkoutIdx)
+            }
+            onRoutineModalActiveChange={setRoutineModalActive}
           />
         )}
 
@@ -729,6 +798,7 @@ export function App() {
 
         {state.activeTab === 'biometrics' && (
           <BiometricsView
+            selectedWeekId={state.selectedWeekId}
             biometrics={state.biometrics}
             hasSyncConfigured={hasSyncUrl}
             onUpdateEntry={handleUpdateBiometric}
@@ -745,16 +815,20 @@ export function App() {
             remoteDefaultPinWarn={remoteDefaultPinWarn}
             onPinCheckResult={setRemoteDefaultPinWarn}
             onUpdateSyncSettings={handleUpdateSyncSettings}
+            onUpdatePreferences={handleUpdatePreferences}
             onPullFromSheets={handlePullFromSheets}
             onPushToSheets={() => executeSync(true)}
             onLoadDemo={() => {
               commitState((prev) => createDemoPopulatedState(prev));
-              notify('Données démo S17–S18 chargées !');
+              notify('Données démo S17–S18 chargées.');
             }}
             onResetAll={() => {
               dirtyKeysRef.current.clear();
               dirtyBioRef.current = false;
-              commitState(getDefaultAppState());
+              commitState((prev) => ({
+                ...getDefaultAppState(),
+                preferences: prev.preferences,
+              }));
               notify('Données locales réinitialisées.');
             }}
             onImportJSON={(raw) => {
@@ -771,7 +845,7 @@ export function App() {
                   biometrics: sanitized.biometrics,
                   sessionKneeCheck: sanitized.sessionKneeCheck,
                 }));
-                notify('Sauvegarde restaurée avec succès !');
+                notify('Sauvegarde restaurée.');
               } catch {
                 notify('Fichier JSON invalide ou corrompu.');
               }
@@ -788,6 +862,12 @@ export function App() {
           remainingSeconds={timer.remainingSeconds}
           totalSeconds={timer.totalSeconds}
           isRunning={timer.isRunning}
+          soundEnabled={state.preferences.soundEnabled}
+          onToggleSound={() => {
+            unlockAudio();
+            triggerHapticTap();
+            handleUpdatePreferences({ soundEnabled: !state.preferences.soundEnabled });
+          }}
           onTogglePause={toggleTimerPause}
           onAdjust={adjustTimer}
           onReset={resetTimer}
@@ -803,7 +883,7 @@ export function App() {
             onClick={() => switchTab('workout')}
             className={`nav-item ${state.activeTab === 'workout' ? 'active' : ''}`}
           >
-            <Dumbbell size={20} />
+            <Dumbbell size={19} strokeWidth={state.activeTab === 'workout' ? 2.1 : 1.75} />
             <span>Séance</span>
           </button>
 
@@ -812,8 +892,8 @@ export function App() {
             onClick={() => switchTab('overview')}
             className={`nav-item ${state.activeTab === 'overview' ? 'active' : ''}`}
           >
-            <LayoutDashboard size={20} />
-            <span>Dashboard</span>
+            <BarChart2 size={19} strokeWidth={state.activeTab === 'overview' ? 2.1 : 1.75} />
+            <span>Bilan</span>
           </button>
 
           <button
@@ -821,8 +901,8 @@ export function App() {
             onClick={() => switchTab('biometrics')}
             className={`nav-item ${state.activeTab === 'biometrics' ? 'active' : ''}`}
           >
-            <Activity size={20} />
-            <span>Biométrie</span>
+            <Activity size={19} strokeWidth={state.activeTab === 'biometrics' ? 2.1 : 1.75} />
+            <span>Corps</span>
           </button>
 
           <button
@@ -830,8 +910,8 @@ export function App() {
             onClick={() => switchTab('settings')}
             className={`nav-item ${state.activeTab === 'settings' ? 'active' : ''}`}
           >
-            <Settings size={20} />
-            <span>Synchro</span>
+            <SlidersHorizontal size={19} strokeWidth={state.activeTab === 'settings' ? 2.1 : 1.75} />
+            <span>Réglages</span>
           </button>
         </div>
       </nav>

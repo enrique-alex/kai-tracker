@@ -1,5 +1,5 @@
 import { BASE_WORKOUTS, WEEKS_META } from '../data/program';
-import type { AppState, BiometricEntry, ExerciseLog, SetEntry } from '../types/workout';
+import type { AppPreferences, AppState, BiometricEntry, ExerciseLog, SetEntry, SoundProfile } from '../types/workout';
 import {
   buildDefaultSetLogs,
   buildInitialBiometrics,
@@ -79,6 +79,40 @@ function sanitizeBiometricEntry(raw: unknown, base: BiometricEntry): BiometricEn
   };
 }
 
+const VALID_SOUND_PROFILES = new Set<SoundProfile>(['dojo', 'studio', 'tactical']);
+
+export const DEFAULT_PREFERENCES: AppPreferences = {
+  soundEnabled: true,
+  soundProfile: 'dojo',
+  countdownTicks: true,
+  actionSounds: true,
+  notificationsEnabled: false,
+  wakeLockEnabled: true,
+};
+
+export function sanitizePreferences(raw: unknown): AppPreferences {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return { ...DEFAULT_PREFERENCES };
+  }
+  const obj = raw as Record<string, unknown>;
+  const profile =
+    typeof obj.soundProfile === 'string' && VALID_SOUND_PROFILES.has(obj.soundProfile as SoundProfile)
+      ? (obj.soundProfile as SoundProfile)
+      : DEFAULT_PREFERENCES.soundProfile;
+  return {
+    soundEnabled: typeof obj.soundEnabled === 'boolean' ? obj.soundEnabled : DEFAULT_PREFERENCES.soundEnabled,
+    soundProfile: profile,
+    countdownTicks: typeof obj.countdownTicks === 'boolean' ? obj.countdownTicks : DEFAULT_PREFERENCES.countdownTicks,
+    actionSounds: typeof obj.actionSounds === 'boolean' ? obj.actionSounds : DEFAULT_PREFERENCES.actionSounds,
+    notificationsEnabled:
+      typeof obj.notificationsEnabled === 'boolean'
+        ? obj.notificationsEnabled
+        : DEFAULT_PREFERENCES.notificationsEnabled,
+    wakeLockEnabled:
+      typeof obj.wakeLockEnabled === 'boolean' ? obj.wakeLockEnabled : DEFAULT_PREFERENCES.wakeLockEnabled,
+  };
+}
+
 export function getDefaultAppState(): AppState {
   const logs = buildInitialLogs();
   const target = getSmartDefaultTarget(logs);
@@ -97,6 +131,7 @@ export function getDefaultAppState(): AppState {
       lastSyncStatus: 'idle',
     },
     pendingQueue: [],
+    preferences: { ...DEFAULT_PREFERENCES },
   };
 }
 
@@ -173,6 +208,7 @@ export function loadAppState(): AppState {
           typeof rawSync.lastSyncMessage === 'string' ? rawSync.lastSyncMessage.slice(0, 300) : undefined,
       },
       pendingQueue: Array.isArray(parsed.pendingQueue) ? parsed.pendingQueue.slice(-25) : [],
+      preferences: sanitizePreferences(parsed.preferences),
     };
   } catch (err) {
     console.warn('Impossible de charger les données locales:', err);

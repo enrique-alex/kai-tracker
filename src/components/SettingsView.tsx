@@ -1,29 +1,36 @@
 import { useState } from 'react';
 import {
+  Bell,
   Check,
+  ChevronDown,
+  ChevronUp,
   CloudDownload,
   CloudUpload,
   Copy,
-  Database,
   ExternalLink,
-  FlaskConical,
-  KeyRound,
-  Link2,
   RefreshCw,
   ShieldAlert,
   Trash2,
+  Volume2,
 } from 'lucide-react';
 import appsScriptCode from '../../apps-script/Code.gs?raw';
 import { pingSheetsBridge } from '../services/sheetsSync';
 import { exportBackupJSON, exportWorkoutsCSV } from '../services/storage';
-import type { AppState, SyncSettings } from '../types/workout';
-import { triggerHapticTap } from '../utils/audio';
+import type { AppPreferences, AppState, SoundProfile, SyncSettings } from '../types/workout';
+import { previewSoundProfile, triggerHapticTap, unlockAudio } from '../utils/audio';
+import {
+  getNotificationStatus,
+  requestNotificationPermission,
+  sendTimerFinishedNotification,
+} from '../utils/notifications';
+import { isWakeLockSupported } from '../utils/wakeLock';
 
 interface SettingsViewProps {
   state: AppState;
   remoteDefaultPinWarn: boolean;
   onPinCheckResult: (isDefault: boolean) => void;
   onUpdateSyncSettings: (patch: Partial<SyncSettings>) => void;
+  onUpdatePreferences: (patch: Partial<AppPreferences>) => void;
   onPullFromSheets: () => Promise<void>;
   onPushToSheets: () => Promise<void>;
   onLoadDemo: () => void;
@@ -32,11 +39,18 @@ interface SettingsViewProps {
   onNotify: (msg: string) => void;
 }
 
+const SOUND_OPTIONS: Array<{ id: SoundProfile; label: string }> = [
+  { id: 'dojo', label: 'Dojo' },
+  { id: 'studio', label: 'Studio' },
+  { id: 'tactical', label: 'Tactique' },
+];
+
 export function SettingsView({
   state,
   remoteDefaultPinWarn,
   onPinCheckResult,
   onUpdateSyncSettings,
+  onUpdatePreferences,
   onPullFromSheets,
   onPushToSheets,
   onLoadDemo,
@@ -46,11 +60,45 @@ export function SettingsView({
 }: SettingsViewProps) {
   const [testingPing, setTestingPing] = useState(false);
   const [copiedCode, setCopiedCode] = useState(false);
+  const [showSetupGuide, setShowSetupGuide] = useState(false);
   const [showCodeBox, setShowCodeBox] = useState(false);
+  const [notifStatus, setNotifStatus] = useState(() => getNotificationStatus());
 
+  const { preferences } = state;
   const pinTrimmed = state.syncSettings.pin.trim();
   const isWeakOrDefaultPin =
     pinTrimmed === '2026' || pinTrimmed.length < 6 || remoteDefaultPinWarn;
+  const wakeLockSupported = isWakeLockSupported();
+
+  const handleToggleNotifications = async () => {
+    unlockAudio();
+    triggerHapticTap();
+
+    if (preferences.notificationsEnabled) {
+      onUpdatePreferences({ notificationsEnabled: false });
+      onNotify('Notifications locales désactivées.');
+      return;
+    }
+
+    const status = await requestNotificationPermission();
+    setNotifStatus(status);
+
+    if (status === 'granted') {
+      onUpdatePreferences({ notificationsEnabled: true });
+      await sendTimerFinishedNotification('Notifications de repos activées.', true);
+      onNotify('Notifications locales activées.');
+      return;
+    }
+    if (status === 'ios-needs-pwa') {
+      onNotify('Sur iOS, ajoute d’abord l’app sur l’écran d’accueil.');
+      return;
+    }
+    if (status === 'denied') {
+      onNotify('Autorisation refusée dans les réglages du navigateur.');
+      return;
+    }
+    onNotify('Notifications non supportées sur ce navigateur.');
+  };
 
   const handleTestPing = async () => {
     triggerHapticTap();
@@ -68,7 +116,7 @@ export function SettingsView({
             ? `Connecté à « ${res.spreadsheetName} »`
             : res.message,
         });
-        onNotify(`Connecté à ${res.spreadsheetName ?? 'Google Sheets'} !`);
+        onNotify(`Connecté à ${res.spreadsheetName ?? 'Google Sheets'}.`);
       } else {
         onUpdateSyncSettings({ lastSyncStatus: 'error', lastSyncMessage: res.message });
         onNotify(`Erreur : ${res.message ?? 'Connexion refusée'}`);
@@ -87,7 +135,7 @@ export function SettingsView({
     try {
       await navigator.clipboard.writeText(appsScriptCode);
       setCopiedCode(true);
-      onNotify('Code.gs copié dans le presse-papiers !');
+      onNotify('Code.gs copié dans le presse-papiers.');
       setTimeout(() => setCopiedCode(false), 2500);
     } catch {
       setShowCodeBox(true);
@@ -118,223 +166,430 @@ export function SettingsView({
   };
 
   return (
-    <div className="section-stack">
-      {/* Direct Link to Google Sheet (loaded post-auth to keep Sheet ID out of public GitHub) */}
-      <section className="card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-        <div style={{ flex: 1, minWidth: 200 }}>
-          <div className="badge badge-emerald" style={{ marginBottom: 6 }}>Base Cloud Privée</div>
-          <h2 style={{ margin: 0, fontSize: 15, fontWeight: 800 }}>Google Sheet Phase 3 Winter Arc</h2>
-          <p style={{ margin: '3px 0 0', fontSize: 12, color: '#94a3b8' }}>
-            {state.syncSettings.sheetUrl
-              ? 'Ton tableau de bord est lié localement (pense à laisser le partage Drive en mode « Restreint »).'
-              : 'Lance « Tester connexion » ou « Importer du Sheet » ci-dessous pour lier ton raccourci Google Sheet privé.'}
-          </p>
-        </div>
-        {state.syncSettings.sheetUrl && (
-          <a
-            href={state.syncSettings.sheetUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="btn-secondary"
-            style={{ textDecoration: 'none' }}
-          >
-            Ouvrir le Google Sheet <ExternalLink size={15} />
-          </a>
-        )}
-      </section>
-
-      {/* PIN Security Warning Banner */}
-      {isWeakOrDefaultPin && (
-        <section
-          className="card"
+    <div className="editorial-flow">
+      <section style={{ paddingTop: 18 }}>
+        <h2
           style={{
-            background: 'rgba(245, 158, 11, 0.1)',
-            borderColor: 'rgba(245, 158, 11, 0.45)',
-            display: 'flex',
-            gap: 10,
-            alignItems: 'flex-start',
+            margin: 0,
+            fontSize: 20,
+            fontWeight: 700,
+            letterSpacing: '-0.02em',
+            color: 'var(--text-primary)',
           }}
         >
-          <ShieldAlert size={20} color="#fbbf24" style={{ flexShrink: 0, marginTop: 2 }} />
-          <div style={{ fontSize: 12, color: '#fde68a', lineHeight: 1.5 }}>
-            <strong>Recommandation Sécurité :</strong>{' '}
-            {pinTrimmed === '2026' || remoteDefaultPinWarn
-              ? 'Tu utilises encore le PIN public « 2026 ». Dans Apps Script (Paramètres du projet ➔ Propriétés du script), ajoute WINTER_ARC_PIN avec un code perso (6+ caractères), puis saisis-le ci-dessous.'
-              : 'Choisis un code PIN d’au moins 6 chiffres/caractères pour renforcer la protection.'}
-          </div>
-        </section>
-      )}
+          Réglages
+        </h2>
+        <p style={{ margin: '4px 0 0', fontSize: 12.5, color: 'var(--text-muted)' }}>
+          Audio, chronomètre, synchronisation et sauvegardes locales
+        </p>
+      </section>
 
-      {/* Google Apps Script Sync Wizard */}
-      <section className="card section-stack">
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-          <h2 style={{ margin: 0, fontSize: 16, fontWeight: 900, display: 'flex', alignItems: 'center', gap: 8 }}>
-            <Link2 size={18} color="#fb923c" /> Synchro Sécurisée Google Sheets
-          </h2>
-          {state.pendingQueue.length > 0 && (
-            <span className="badge badge-amber mono">
-              {state.pendingQueue.length} modif(s) en file hors-ligne
+      {/* 1. Audio, Timer & Notifications */}
+      <section className="editorial-section" style={{ borderTop: 'none', paddingTop: 18 }}>
+        <h3 className="section-heading" style={{ marginBottom: 8 }}>
+          Audio, chrono &amp; notifications
+        </h3>
+
+        <div className="setting-row">
+          <div>
+            <div style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--text-primary)' }}>
+              Sons du chronomètre
+            </div>
+            <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 2 }}>
+              Signal clair en fin de repos et d’isométrie
+            </div>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={preferences.soundEnabled}
+            aria-label="Activer les sons du chronomètre"
+            className="setting-toggle"
+            onClick={() => {
+              unlockAudio();
+              triggerHapticTap();
+              onUpdatePreferences({ soundEnabled: !preferences.soundEnabled });
+            }}
+          />
+        </div>
+
+        <div style={{ padding: '12px 0', borderBottom: '1px solid var(--border-subtle)' }}>
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              marginBottom: 8,
+            }}
+          >
+            <span style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--text-secondary)' }}>
+              Timbre sonore
             </span>
+            <button
+              type="button"
+              onClick={() => {
+                previewSoundProfile(preferences.soundProfile);
+                onNotify(`Aperçu timbre « ${SOUND_OPTIONS.find((o) => o.id === preferences.soundProfile)?.label} »`);
+              }}
+              className="timer-chip"
+            >
+              <Volume2 size={12} /> Tester
+            </button>
+          </div>
+          <div className="segmented-control" role="radiogroup" aria-label="Choix du timbre sonore">
+            {SOUND_OPTIONS.map((opt) => {
+              const active = preferences.soundProfile === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  className={`segmented-option ${active ? 'active' : ''}`}
+                  onClick={() => {
+                    onUpdatePreferences({ soundProfile: opt.id });
+                    previewSoundProfile(opt.id);
+                  }}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="setting-row">
+          <div>
+            <div style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--text-primary)' }}>
+              Décompte 3–2–1
+            </div>
+            <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 2 }}>
+              Trois repères discrets avant la fin du repos
+            </div>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={preferences.countdownTicks}
+            aria-label="Activer le décompte 3-2-1"
+            className="setting-toggle"
+            onClick={() => {
+              unlockAudio();
+              triggerHapticTap();
+              onUpdatePreferences({ countdownTicks: !preferences.countdownTicks });
+            }}
+          />
+        </div>
+
+        <div className="setting-row">
+          <div>
+            <div style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--text-primary)' }}>
+              Sons de validation
+            </div>
+            <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 2 }}>
+              Retour court lorsqu’un exercice ou une séance est validé
+            </div>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={preferences.actionSounds}
+            aria-label="Activer les sons de validation"
+            className="setting-toggle"
+            onClick={() => {
+              unlockAudio();
+              triggerHapticTap();
+              onUpdatePreferences({ actionSounds: !preferences.actionSounds });
+            }}
+          />
+        </div>
+
+        <div className="setting-row">
+          <div>
+            <div style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: 6 }}>
+              <Bell size={13} color="var(--text-secondary)" /> Notifications locales
+            </div>
+            <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 2, lineHeight: 1.4 }}>
+              {notifStatus === 'ios-needs-pwa'
+                ? 'Sur iOS, installe l’app via Partager → Sur l’écran d’accueil pour activer les notifications.'
+                : notifStatus === 'denied'
+                ? 'Bloquées dans les réglages du navigateur.'
+                : notifStatus === 'unsupported'
+                ? 'Non disponibles sur ce navigateur.'
+                : 'Alerte système à 00:00 si l’app est en arrière-plan.'}
+            </div>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={preferences.notificationsEnabled && notifStatus === 'granted'}
+            aria-label="Activer les notifications locales"
+            className="setting-toggle"
+            onClick={handleToggleNotifications}
+          />
+        </div>
+
+        <div className="setting-row">
+          <div>
+            <div style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--text-primary)' }}>
+              Garder l’écran allumé
+            </div>
+            <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 2 }}>
+              {wakeLockSupported
+                ? 'Actif uniquement pendant un chronomètre ou une routine'
+                : 'Non supporté sur ce navigateur'}
+            </div>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={preferences.wakeLockEnabled}
+            aria-label="Garder l’écran allumé pendant les chronos"
+            className="setting-toggle"
+            onClick={() => {
+              triggerHapticTap();
+              onUpdatePreferences({ wakeLockEnabled: !preferences.wakeLockEnabled });
+            }}
+          />
+        </div>
+      </section>
+
+      {/* 2. Google Sheets Sync */}
+      <section className="editorial-section" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: 8,
+            flexWrap: 'wrap',
+          }}
+        >
+          <h3 className="section-heading">Synchronisation Google Sheets</h3>
+          {state.pendingQueue.length > 0 && (
+            <span className="tag tag-amber mono">{state.pendingQueue.length} en attente</span>
           )}
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: 10 }}>
+        {state.syncSettings.sheetUrl && (
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              gap: 10,
+              flexWrap: 'wrap',
+              paddingBottom: 10,
+              borderBottom: '1px solid var(--border-subtle)',
+            }}
+          >
+            <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+              Feuille privée liée localement
+            </span>
+            <a
+              href={state.syncSettings.sheetUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="btn-ghost-link"
+              style={{ color: 'var(--accent-jade-bright)', textDecoration: 'none' }}
+            >
+              Ouvrir le Sheet <ExternalLink size={13} />
+            </a>
+          </div>
+        )}
+
+        {isWeakOrDefaultPin && (
+          <div
+            style={{
+              padding: '10px 12px',
+              borderLeft: '2px solid var(--accent-amber)',
+              background: 'var(--accent-amber-dim)',
+              display: 'flex',
+              gap: 9,
+              alignItems: 'flex-start',
+              fontSize: 12,
+              color: 'var(--text-secondary)',
+              lineHeight: 1.45,
+            }}
+          >
+            <ShieldAlert size={16} color="var(--accent-amber-bright)" style={{ flexShrink: 0, marginTop: 1 }} />
+            <div>
+              <strong style={{ color: 'var(--accent-amber-bright)' }}>Sécurité PIN :</strong>{' '}
+              {pinTrimmed === '2026' || remoteDefaultPinWarn
+                ? 'Tu utilises encore « 2026 ». Définis WINTER_ARC_PIN (6+ caractères) dans Apps Script → Propriétés du script.'
+                : 'Utilise un code d’au moins 6 caractères.'}
+            </div>
+          </div>
+        )}
+
+        <div>
+          <label style={{ display: 'block', fontSize: 11.5, fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 4 }}>
+            URL Google Apps Script (HTTPS)
+          </label>
+          <input
+            type="url"
+            placeholder="https://script.google.com/macros/s/.../exec"
+            value={state.syncSettings.scriptUrl}
+            onChange={(e) => onUpdateSyncSettings({ scriptUrl: e.target.value })}
+            className="field-input mono"
+            style={{ fontSize: 12.5 }}
+          />
+        </div>
+
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, alignItems: 'end' }}>
           <div>
-            <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#cbd5e1', marginBottom: 4 }}>
-              URL de l’application web Google Apps Script (HTTPS)
+            <label style={{ display: 'block', fontSize: 11.5, fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 4 }}>
+              Code PIN
             </label>
             <input
-              type="url"
-              placeholder="https://script.google.com/macros/s/.../exec"
-              value={state.syncSettings.scriptUrl}
-              onChange={(e) => onUpdateSyncSettings({ scriptUrl: e.target.value })}
+              type="password"
+              autoComplete="off"
+              value={state.syncSettings.pin}
+              onChange={(e) => onUpdateSyncSettings({ pin: e.target.value })}
               className="field-input mono"
-              style={{ fontSize: 12.5 }}
             />
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, alignItems: 'end' }}>
-            <div>
-              <label style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 11.5, fontWeight: 700, color: '#cbd5e1', marginBottom: 4 }}>
-                <KeyRound size={12} /> Code PIN de sécurité
-              </label>
-              <input
-                type="password"
-                autoComplete="off"
-                value={state.syncSettings.pin}
-                onChange={(e) => onUpdateSyncSettings({ pin: e.target.value })}
-                className="field-input mono"
-              />
-            </div>
-
-            <button
-              type="button"
-              onClick={() => onUpdateSyncSettings({ autoSync: !state.syncSettings.autoSync })}
-              className="btn-secondary"
-              style={{
-                background: state.syncSettings.autoSync ? 'var(--accent-emerald-dim)' : 'var(--bg-input)',
-                borderColor: state.syncSettings.autoSync ? 'rgba(16,185,129,0.5)' : 'var(--border-subtle)',
-                color: state.syncSettings.autoSync ? '#34d399' : '#94a3b8',
-              }}
-            >
-              Auto-Synchro : {state.syncSettings.autoSync ? 'ACTIVÉE' : 'MANUELLE'}
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={() => onUpdateSyncSettings({ autoSync: !state.syncSettings.autoSync })}
+            className="btn-secondary"
+            style={{
+              background: state.syncSettings.autoSync ? 'var(--accent-jade-dim)' : 'transparent',
+              borderColor: state.syncSettings.autoSync
+                ? 'rgba(61, 158, 122, 0.45)'
+                : 'var(--border-strong)',
+              color: state.syncSettings.autoSync
+                ? 'var(--accent-jade-bright)'
+                : 'var(--text-secondary)',
+            }}
+          >
+            Auto-sync : {state.syncSettings.autoSync ? 'ON' : 'OFF'}
+          </button>
         </div>
 
         {state.syncSettings.lastSyncMessage && (
           <div
             style={{
               padding: '8px 12px',
-              borderRadius: 10,
-              fontSize: 12,
+              borderLeft: `2px solid ${
+                state.syncSettings.lastSyncStatus === 'error'
+                  ? 'var(--accent-crimson)'
+                  : 'var(--accent-jade)'
+              }`,
               background:
                 state.syncSettings.lastSyncStatus === 'error'
-                  ? 'var(--accent-rose-dim)'
-                  : 'var(--accent-sky-dim)',
-              color:
-                state.syncSettings.lastSyncStatus === 'error' ? '#fda4af' : '#7dd3fc',
+                  ? 'var(--accent-crimson-dim)'
+                  : 'var(--bg-surface)',
+              fontSize: 12,
+              color: 'var(--text-secondary)',
             }}
           >
             {state.syncSettings.lastSyncMessage}
             {state.syncSettings.lastSyncedAt && (
-              <span style={{ opacity: 0.8 }}>
+              <span style={{ color: 'var(--text-muted)' }}>
                 {' '}
-                • {new Date(state.syncSettings.lastSyncedAt).toLocaleString('fr-FR')}
+                · {new Date(state.syncSettings.lastSyncedAt).toLocaleString('fr-FR')}
               </span>
             )}
           </div>
         )}
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 8 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(145px, 1fr))', gap: 8 }}>
           <button
             type="button"
             onClick={handleTestPing}
             disabled={testingPing}
             className="btn-secondary"
           >
-            <RefreshCw size={15} className={testingPing ? 'spin' : ''} />
-            {testingPing ? 'Test...' : 'Tester connexion'}
+            <RefreshCw size={14} className={testingPing ? 'spin' : ''} />
+            {testingPing ? 'Test...' : 'Tester'}
           </button>
 
-          <button
-            type="button"
-            onClick={onPullFromSheets}
-            className="btn-secondary"
-            style={{ borderColor: 'rgba(56,189,248,0.4)', color: '#38bdf8' }}
-          >
-            <CloudDownload size={15} />
-            Importer du Sheet
+          <button type="button" onClick={onPullFromSheets} className="btn-secondary">
+            <CloudDownload size={14} />
+            Importer
           </button>
 
-          <button
-            type="button"
-            onClick={onPushToSheets}
-            className="btn-primary"
-            style={{ minHeight: 44 }}
-          >
-            <CloudUpload size={16} />
-            Tout envoyer au Sheet
+          <button type="button" onClick={onPushToSheets} className="btn-primary" style={{ minHeight: 42 }}>
+            <CloudUpload size={15} />
+            Tout envoyer
           </button>
         </div>
 
-        <p style={{ margin: 0, fontSize: 11.5, color: '#94a3b8', lineHeight: 1.45 }}>
-          📱 <strong>Astuce multi-appareil / iOS :</strong> Safari et l’icône « Écran d’accueil » isolent leurs stockages locaux. Utilise <strong>Importer du Sheet</strong> si tu ouvres l’app depuis un autre navigateur.
+        <p style={{ margin: 0, fontSize: 11.5, color: 'var(--text-muted)', lineHeight: 1.45 }}>
+          Safari et la PWA écran d’accueil isolent leurs stockages locaux : utilise Importer si tu ouvres l’app depuis un autre navigateur.
         </p>
 
-        {/* Setup Guide */}
-        <div
-          style={{
-            marginTop: 4,
-            padding: 14,
-            borderRadius: 14,
-            background: 'var(--bg-input)',
-            border: '1px solid var(--border-subtle)',
-          }}
-        >
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
-            <strong style={{ fontSize: 13, color: '#fb923c' }}>
-              Mise à jour / Installation Code.gs (v2 sécurisée) :
-            </strong>
-            <button type="button" onClick={handleCopyCode} className="btn-secondary" style={{ minHeight: 34, fontSize: 11.5, padding: '0 10px' }}>
-              {copiedCode ? <Check size={14} color="#10b981" /> : <Copy size={14} />}
-              {copiedCode ? 'Code.gs copié !' : 'Copier Code.gs'}
+        {/* Collapsible Code.gs Setup Guide */}
+        <div className="accordion-list" style={{ marginTop: 4 }}>
+          <div className="accordion-item" style={{ borderBottom: 'none' }}>
+            <button
+              type="button"
+              onClick={() => setShowSetupGuide((s) => !s)}
+              className="accordion-trigger"
+              aria-expanded={showSetupGuide}
+            >
+              <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-secondary)' }}>
+                Guide d’installation Code.gs (v2 sécurisée)
+              </span>
+              {showSetupGuide ? (
+                <ChevronUp size={16} color="var(--text-muted)" />
+              ) : (
+                <ChevronDown size={16} color="var(--text-muted)" />
+              )}
             </button>
+            {showSetupGuide && (
+              <div className="accordion-body">
+                <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 8 }}>
+                  <button
+                    type="button"
+                    onClick={handleCopyCode}
+                    className="timer-chip"
+                    style={{ minHeight: 32, padding: '0 10px' }}
+                  >
+                    {copiedCode ? <Check size={13} color="var(--accent-jade-bright)" /> : <Copy size={13} />}
+                    {copiedCode ? 'Copié' : 'Copier Code.gs'}
+                  </button>
+                </div>
+                <ol style={{ margin: 0, paddingLeft: 18, lineHeight: 1.65, color: 'var(--text-secondary)' }}>
+                  <li>Ouvre ton Google Sheet puis <strong>Extensions → Apps Script</strong>.</li>
+                  <li>Remplace le contenu par <strong>Code.gs</strong> et enregistre (<code className="mono">Ctrl+S</code>).</li>
+                  <li>Dans <strong>Paramètres du projet → Propriétés du script</strong>, ajoute <code className="mono">WINTER_ARC_PIN</code>.</li>
+                  <li>Clique sur <strong>Déployer → Gérer les déploiements → Modifier → Nouvelle version → Déployer</strong>.</li>
+                </ol>
+
+                <button
+                  type="button"
+                  onClick={() => setShowCodeBox((s) => !s)}
+                  className="btn-ghost-link"
+                  style={{ marginTop: 8 }}
+                >
+                  {showCodeBox ? 'Masquer le code' : 'Afficher Code.gs'}
+                </button>
+
+                {showCodeBox && (
+                  <textarea
+                    readOnly
+                    value={appsScriptCode}
+                    rows={8}
+                    className="field-input mono"
+                    style={{ marginTop: 6, fontSize: 11, lineHeight: 1.4 }}
+                  />
+                )}
+              </div>
+            )}
           </div>
-          <ol style={{ margin: 0, paddingLeft: 18, fontSize: 12, color: '#cbd5e1', lineHeight: 1.65 }}>
-            <li>Ouvre ton Google Sheet puis clique sur <strong>Extensions ➔ Apps Script</strong>.</li>
-            <li>Remplace tout le code par le nouveau <strong>Code.gs</strong> (bouton ci-dessus) et enregistre (<code className="mono">Ctrl+S</code>).</li>
-            <li>Dans <strong>Paramètres du projet ➔ Propriétés du script</strong>, ajoute <code className="mono">WINTER_ARC_PIN</code> avec ton code secret perso.</li>
-            <li>Clique sur <strong>Déployer ➔ Gérer les déploiements ➔ Modifier (crayon) ➔ Version : Nouvelle version ➔ Déployer</strong> (ton URL <code className="mono">.../exec</code> reste identique).</li>
-          </ol>
-
-          <button
-            type="button"
-            onClick={() => setShowCodeBox((s) => !s)}
-            style={{ marginTop: 10, fontSize: 11.5, color: '#38bdf8', fontWeight: 700 }}
-          >
-            {showCodeBox ? 'Masquer Code.gs' : 'Afficher Code.gs ici'}
-          </button>
-
-          {showCodeBox && (
-            <textarea
-              readOnly
-              value={appsScriptCode}
-              rows={8}
-              className="field-input mono"
-              style={{ marginTop: 8, fontSize: 11, lineHeight: 1.4 }}
-            />
-          )}
         </div>
       </section>
 
-      {/* Backups, Demo & Danger Zone */}
-      <section className="card section-stack">
-        <h2 style={{ margin: 0, fontSize: 15, fontWeight: 800, display: 'flex', alignItems: 'center', gap: 8 }}>
-          <Database size={18} color="#38bdf8" /> Sauvegardes, Export & Simulation
-        </h2>
+      {/* 3. Data & Backups */}
+      <section className="editorial-section" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <h3 className="section-heading" style={{ marginBottom: 2 }}>
+          Données &amp; sauvegardes
+        </h3>
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 10 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 8 }}>
           <button
             type="button"
             onClick={() => {
@@ -344,11 +599,11 @@ export function SettingsView({
                 `winter_arc_phase3_${new Date().toISOString().slice(0, 10)}.csv`,
                 'text/csv;charset=utf-8'
               );
-              onNotify('Export CSV téléchargé !');
+              onNotify('Export CSV téléchargé.');
             }}
             className="btn-secondary"
           >
-            Exporter Séances (.CSV)
+            Export CSV
           </button>
 
           <button
@@ -360,20 +615,29 @@ export function SettingsView({
                 `winter_arc_backup_${new Date().toISOString().slice(0, 10)}.json`,
                 'application/json'
               );
-              onNotify('Sauvegarde JSON téléchargée !');
+              onNotify('Sauvegarde JSON téléchargée.');
             }}
             className="btn-secondary"
           >
-            Sauvegarde Complète (.JSON)
+            Sauvegarde JSON
           </button>
 
           <label className="btn-secondary" style={{ cursor: 'pointer' }}>
-            Restaurer Backup (.JSON)
+            Restaurer JSON
             <input type="file" accept=".json" onChange={handleImportFile} style={{ display: 'none' }} />
           </label>
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, paddingTop: 8, borderTop: '1px solid var(--border-subtle)' }}>
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: '1fr 1fr',
+            gap: 8,
+            paddingTop: 12,
+            marginTop: 4,
+            borderTop: '1px solid var(--border-subtle)',
+          }}
+        >
           <button
             type="button"
             onClick={() => {
@@ -381,22 +645,28 @@ export function SettingsView({
               onLoadDemo();
             }}
             className="btn-secondary"
-            style={{ borderColor: 'rgba(249,115,22,0.4)', color: '#fb923c' }}
           >
-            <FlaskConical size={16} /> Simuler S17–S18 (Démo)
+            Démo S17–S18
           </button>
 
           <button
             type="button"
             onClick={() => {
-              if (window.confirm('Réinitialiser toutes les saisies locales à zéro ? (Votre Google Sheet reste intact)')) {
+              if (
+                window.confirm(
+                  'Réinitialiser toutes les saisies locales à zéro ? (Votre Google Sheet reste intact)'
+                )
+              ) {
                 onResetAll();
               }
             }}
             className="btn-secondary"
-            style={{ borderColor: 'rgba(244,63,94,0.35)', color: '#fb7185' }}
+            style={{
+              borderColor: 'rgba(217, 74, 88, 0.35)',
+              color: 'var(--accent-crimson-bright)',
+            }}
           >
-            <Trash2 size={16} /> Tout remettre à zéro
+            <Trash2 size={14} /> Réinitialiser
           </button>
         </div>
       </section>

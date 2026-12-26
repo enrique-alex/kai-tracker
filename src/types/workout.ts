@@ -106,6 +106,17 @@ export interface SyncSettings {
   lastSyncMessage?: string;
 }
 
+export type SoundProfile = 'dojo' | 'studio' | 'tactical';
+
+export interface AppPreferences {
+  soundEnabled: boolean;
+  soundProfile: SoundProfile;
+  countdownTicks: boolean;
+  actionSounds: boolean;
+  notificationsEnabled: boolean;
+  wakeLockEnabled: boolean;
+}
+
 export interface PendingSyncOp {
   id: string;
   type: 'logs' | 'biometrics' | 'all';
@@ -122,6 +133,7 @@ export interface AppState {
   sessionKneeCheck: Record<string, number>; // key: `${weekId}_${wIdx}` -> 0..10
   syncSettings: SyncSettings;
   pendingQueue: PendingSyncOp[];
+  preferences: AppPreferences;
 }
 
 export interface WeeklyStat extends WeekMeta {

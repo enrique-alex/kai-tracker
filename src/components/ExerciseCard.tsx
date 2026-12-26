@@ -5,13 +5,11 @@ import {
   ChevronDown,
   ChevronUp,
   Clock,
-  Flame,
   Info,
-  Sparkles,
-  TrendingUp,
+  Timer,
 } from 'lucide-react';
-import type { ExerciseLog, ExerciseTemplate, SetEntry, WeekId } from '../types/workout';
-import { triggerHapticTap } from '../utils/audio';
+import type { AppPreferences, ExerciseLog, ExerciseTemplate, SetEntry, WeekId } from '../types/workout';
+import { playValidationSound, triggerHapticTap, unlockAudio } from '../utils/audio';
 import {
   aggregateHybridSets,
   applyOsgoodKneeRule,
@@ -33,7 +31,9 @@ interface ExerciseCardProps {
   log: ExerciseLog;
   allLogs: Record<string, ExerciseLog>;
   kneeScore: number;
+  preferences: AppPreferences;
   onUpdateLog: (next: ExerciseLog) => void;
+  onExerciseValidated: (exerciseIdx: number, restSeconds: number, label: string) => void;
   onStartRestTimer: (seconds: number, label: string) => void;
 }
 
@@ -47,10 +47,22 @@ export function ExerciseCard({
   log,
   allLogs,
   kneeScore,
+  preferences,
   onUpdateLog,
+  onExerciseValidated,
   onStartRestTimer,
 }: ExerciseCardProps) {
   const [showNotes, setShowNotes] = useState(false);
+  const [expandOverride, setExpandOverride] = useState<{
+    forDone: boolean;
+    expanded: boolean;
+  } | null>(null);
+
+  // Derive expansion from completion status (Progressive Focus Mode) without cascading effects
+  const isExpanded =
+    expandOverride && expandOverride.forDone === log.done ? expandOverride.expanded : !log.done;
+  const setIsExpanded = (expanded: boolean) =>
+    setExpandOverride({ forDone: log.done, expanded });
 
   const parsedReps = parseRepsRange(exercise.reps);
   const overload = computeProgressiveOverloadSuggestion(weekId, workoutIdx, exerciseIdx, exercise, allLogs);
@@ -69,6 +81,8 @@ export function ExerciseCard({
     !parsedReps.isTimed && currentWeightNum > 0 && currentRepsNum > 0
       ? computeEpley1RM(currentWeightNum, currentRepsNum)
       : 0;
+
+  const numLabel = String(exerciseIdx + 1).padStart(2, '0');
 
   const adjustWeight = (delta: number) => {
     triggerHapticTap();
@@ -97,6 +111,7 @@ export function ExerciseCard({
   };
 
   const toggleDone = () => {
+    unlockAudio();
     triggerHapticTap();
     const nextDone = !log.done;
 
@@ -110,7 +125,11 @@ export function ExerciseCard({
 
     let nextSetLogs: SetEntry[];
     if (!log.usePerSet) {
-      nextSetLogs = buildDefaultSetLogs(log.sets, fallbackWeight, nextDone ? fallbackReps : log.actualReps).map((s) => ({
+      nextSetLogs = buildDefaultSetLogs(
+        log.sets,
+        fallbackWeight,
+        nextDone ? fallbackReps : log.actualReps
+      ).map((s) => ({
         ...s,
         done: nextDone,
       }));
@@ -151,7 +170,7 @@ export function ExerciseCard({
     });
 
     if (nextDone) {
-      onStartRestTimer(exercise.restSeconds, `${exercise.name} (${exercise.rest})`);
+      onExerciseValidated(exerciseIdx, exercise.restSeconds, `${exercise.name} (${exercise.rest})`);
     }
   };
 
@@ -192,14 +211,21 @@ export function ExerciseCard({
     });
   };
 
-  const updateSingleSet = (idx: number, patch: Partial<{ weight: string; reps: string; done: boolean }>) => {
+  const updateSingleSet = (
+    idx: number,
+    patch: Partial<{ weight: string; reps: string; done: boolean }>
+  ) => {
     const nextSets = log.setLogs.map((s, i) => {
       if (i !== idx) return s;
       const updated = { ...s, ...patch };
       if (patch.done === true && updated.reps === '') {
         updated.reps = log.actualReps || String(parsedReps.max);
       }
-      if (patch.done === true && updated.weight === '' && (log.actualWeight !== '' || effectiveTargetWeight > 0)) {
+      if (
+        patch.done === true &&
+        updated.weight === '' &&
+        (log.actualWeight !== '' || effectiveTargetWeight > 0)
+      ) {
         updated.weight = log.actualWeight !== '' ? log.actualWeight : String(effectiveTargetWeight);
       }
       return updated;
@@ -248,27 +274,86 @@ export function ExerciseCard({
     });
 
     if (patch.done === true) {
+      unlockAudio();
       triggerHapticTap();
-      onStartRestTimer(exercise.restSeconds, `${exercise.name} • Série ${idx + 1}/${log.sets}`);
+      if (allSetsDone && !log.done) {
+        onExerciseValidated(exerciseIdx, exercise.restSeconds, `${exercise.name} (${exercise.rest})`);
+      } else {
+        playValidationSound(preferences);
+        onStartRestTimer(exercise.restSeconds, `${exercise.name} · Série ${idx + 1}/${log.sets}`);
+      }
     }
   };
 
+  // Collapsed 1-line summary for completed exercises (Progressive Focus Mode)
+  if (log.done && !isExpanded) {
+    const perfSummary =
+      log.actualWeight !== '' && toNumeric(log.actualWeight) > 0
+        ? `${log.actualWeight} kg × ${log.actualReps || parsedReps.max}`
+        : `${log.actualReps || parsedReps.max} ${parsedReps.isTimed ? 's' : 'reps'}`;
+
+    return (
+      <button
+        type="button"
+        onClick={() => {
+          triggerHapticTap();
+          setIsExpanded(true);
+        }}
+        className="exercise-collapsed-row"
+        aria-expanded={false}
+        aria-label={`Modifier ${exercise.name}`}
+      >
+        <Check size={15} color="var(--accent-jade-bright)" strokeWidth={2.5} style={{ flexShrink: 0 }} />
+        <span className="exercise-num done">{numLabel}</span>
+        <span
+          style={{
+            flex: 1,
+            minWidth: 0,
+            fontSize: 13.5,
+            fontWeight: 600,
+            color: 'var(--text-secondary)',
+            whiteSpace: 'nowrap',
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+          }}
+        >
+          {exercise.name}
+        </span>
+        <span
+          className="mono"
+          style={{ fontSize: 11.5, color: 'var(--text-muted)', flexShrink: 0, whiteSpace: 'nowrap' }}
+        >
+          {perfSummary}
+          {log.actualRpe ? ` · ${log.actualRpe}` : ''}
+        </span>
+        <ChevronDown size={15} color="var(--text-muted)" style={{ flexShrink: 0 }} />
+      </button>
+    );
+  }
+
   return (
     <article
-      className={`exercise-card ${log.done ? 'is-done' : ''} ${exercise.isAbAddOn ? 'is-ab' : ''} ${
+      className={`exercise-block ${exercise.isAbAddOn ? 'is-ab' : ''} ${
         osgood?.disableQuads ? 'is-knee-blocked' : ''
       }`}
     >
-      {/* Top Row: Badges + Order + Rest Timer quick launch */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-          <span className={`badge ${exercise.isAbAddOn ? 'badge-amber' : 'badge-neutral'}`}>
-            {exercise.isAbAddOn ? '+ABDO AJOUTÉ' : `EXO ${exerciseIdx + 1}`}
+      {/* Top Meta Row: Index + Category + Rest Timer */}
+      <div
+        style={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          gap: 8,
+          flexWrap: 'wrap',
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+          <span className={`exercise-num ${log.done ? 'done' : ''}`}>{numLabel}</span>
+          <span style={{ fontSize: 11.5, fontWeight: 600, color: 'var(--text-muted)' }}>
+            {exercise.muscleCategory}
           </span>
-          <span className="badge badge-sky">{exercise.muscleCategory}</span>
-          {exercise.isKneeSensitive && (
-            <span className="badge badge-emerald">Osgood-Proof</span>
-          )}
+          {exercise.isAbAddOn && <span className="tag tag-amber">Abdo</span>}
+          {exercise.isKneeSensitive && <span className="tag tag-jade">Osgood</span>}
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
@@ -276,46 +361,72 @@ export function ExerciseCard({
             <button
               type="button"
               onClick={() => {
+                unlockAudio();
                 triggerHapticTap();
                 onStartRestTimer(exercise.isometricSeconds!, `Isométrie ${exercise.name}`);
               }}
-              className="badge badge-orange"
-              style={{ border: '1px solid rgba(249,115,22,0.4)', cursor: 'pointer' }}
+              className="timer-chip accent mono"
             >
-              <Flame size={11} /> Chrono {exercise.isometricSeconds}s
+              <Timer size={11} /> {exercise.isometricSeconds}s
             </button>
           )}
           <button
             type="button"
             onClick={() => {
+              unlockAudio();
               triggerHapticTap();
-              onStartRestTimer(exercise.restSeconds, `Repos • ${exercise.name}`);
+              onStartRestTimer(exercise.restSeconds, `Repos · ${exercise.name}`);
             }}
-            className="badge badge-neutral"
-            style={{ cursor: 'pointer' }}
+            className="timer-chip mono"
             title="Lancer le chronomètre de repos"
           >
             <Clock size={11} /> {exercise.rest}
           </button>
+          {log.done && (
+            <button
+              type="button"
+              onClick={() => setIsExpanded(false)}
+              aria-label="Replier l’exercice"
+              style={{
+                width: 28,
+                height: 28,
+                borderRadius: 6,
+                color: 'var(--text-muted)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <ChevronUp size={16} />
+            </button>
+          )}
         </div>
       </div>
 
-      {/* Exercise Title & Target */}
-      <div style={{ marginTop: 10 }}>
+      {/* Exercise Title & Target Line */}
+      <div style={{ marginTop: 8 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
-          <h3 style={{ margin: 0, fontSize: 16, fontWeight: 800, lineHeight: 1.3, color: '#f8fafc' }}>
+          <h3
+            style={{
+              margin: 0,
+              fontSize: 16.5,
+              fontWeight: 700,
+              lineHeight: 1.28,
+              letterSpacing: '-0.015em',
+              color: 'var(--text-primary)',
+            }}
+          >
             {exercise.name}
           </h3>
           <button
             type="button"
             onClick={() => setShowNotes((s) => !s)}
-            aria-label="Voir les conseils coach"
+            aria-label="Consignes coach"
             style={{
-              width: 32,
-              height: 32,
-              borderRadius: 8,
-              background: 'var(--bg-elevated)',
-              color: showNotes ? '#fb923c' : '#94a3b8',
+              width: 30,
+              height: 30,
+              borderRadius: 6,
+              color: showNotes ? 'var(--accent-vermilion-bright)' : 'var(--text-muted)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
@@ -331,45 +442,42 @@ export function ExerciseCard({
             marginTop: 6,
             display: 'flex',
             alignItems: 'center',
-            gap: 10,
+            columnGap: 10,
+            rowGap: 3,
             flexWrap: 'wrap',
             fontSize: 12,
-            color: '#cbd5e1',
+            color: 'var(--text-secondary)',
           }}
         >
-          <span className="mono" style={{ fontWeight: 700, color: '#fb923c' }}>
+          <span className="mono" style={{ fontWeight: 700, color: 'var(--text-primary)', whiteSpace: 'nowrap' }}>
             {log.sets} × {exercise.reps}
           </span>
-          <span style={{ color: '#475569' }}>•</span>
           <span>{exercise.technique}</span>
           {effectiveTargetWeight > 0 && (
-            <>
-              <span style={{ color: '#475569' }}>•</span>
-              <span className="mono" style={{ color: '#38bdf8', fontWeight: 700 }}>
-                Cible : {effectiveTargetWeight} kg
-              </span>
-            </>
+            <span className="mono" style={{ color: 'var(--accent-vermilion-bright)', fontWeight: 600, whiteSpace: 'nowrap' }}>
+              Cible {effectiveTargetWeight} kg
+            </span>
           )}
         </div>
       </div>
 
-      {/* Coach Notes Drawer */}
+      {/* Coach Notes Disclosure */}
       {showNotes && (
         <div
           style={{
             marginTop: 10,
             padding: '10px 12px',
-            borderRadius: 12,
-            background: 'var(--bg-input)',
-            border: '1px solid var(--border-subtle)',
-            fontSize: 12,
-            color: '#cbd5e1',
+            borderLeft: '2px solid var(--accent-vermilion)',
+            background: 'var(--bg-surface)',
+            fontSize: 12.5,
+            color: 'var(--text-secondary)',
             lineHeight: 1.5,
           }}
         >
-          <strong style={{ color: '#fb923c' }}>Muscle ciblé :</strong> {exercise.muscle}
-          <br />
-          <strong style={{ color: '#38bdf8' }}>Consigne Coach :</strong> {exercise.notes}
+          <div style={{ color: 'var(--text-primary)', fontWeight: 600, marginBottom: 2 }}>
+            {exercise.muscle}
+          </div>
+          {exercise.notes}
         </div>
       )}
 
@@ -378,99 +486,93 @@ export function ExerciseCard({
         <div
           style={{
             marginTop: 10,
-            padding: '8px 10px',
-            borderRadius: 10,
-            background: osgood.level === 'red' ? 'var(--accent-rose-dim)' : 'var(--accent-amber-dim)',
-            border: `1px solid ${osgood.level === 'red' ? 'rgba(244,63,94,0.4)' : 'rgba(245,158,11,0.4)'}`,
-            fontSize: 11.5,
-            color: osgood.level === 'red' ? '#fda4af' : '#fcd34d',
+            padding: '8px 12px',
+            borderLeft: `2px solid ${
+              osgood.level === 'red' ? 'var(--accent-crimson)' : 'var(--accent-amber)'
+            }`,
+            background:
+              osgood.level === 'red' ? 'var(--accent-crimson-dim)' : 'var(--accent-amber-dim)',
+            fontSize: 12,
+            color:
+              osgood.level === 'red'
+                ? 'var(--accent-crimson-bright)'
+                : 'var(--accent-amber-bright)',
             display: 'flex',
             alignItems: 'flex-start',
             gap: 8,
+            lineHeight: 1.4,
           }}
         >
-          <AlertTriangle size={15} style={{ flexShrink: 0, marginTop: 1 }} />
+          <AlertTriangle size={14} style={{ flexShrink: 0, marginTop: 2 }} />
           <span>{osgood.action}</span>
         </div>
       )}
 
-      {/* Progressive Overload Hint Strip */}
+      {/* Inline Overload Whisper & Metrics */}
       <div
         style={{
           marginTop: 10,
-          padding: '8px 10px',
-          borderRadius: 10,
-          background: 'rgba(15, 23, 42, 0.7)',
-          border: '1px solid var(--border-subtle)',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
-          gap: 8,
+          gap: 10,
           flexWrap: 'wrap',
+          fontSize: 11.5,
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11.5, color: '#cbd5e1' }}>
-          <Sparkles size={14} color={overload.type === 'increase_weight' ? '#34d399' : '#fb923c'} />
-          <span style={{ fontWeight: 700, color: overload.type === 'increase_weight' ? '#34d399' : '#f8fafc' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6, color: 'var(--text-secondary)' }}>
+          <span
+            style={{
+              fontWeight: 600,
+              color:
+                overload.type === 'increase_weight'
+                  ? 'var(--accent-jade-bright)'
+                  : 'var(--text-primary)',
+            }}
+          >
             {overload.badgeText}
           </span>
           {overload.prevSummary && (
-            <span style={{ color: '#94a3b8' }}>({overload.prevSummary})</span>
+            <span className="mono" style={{ color: 'var(--text-muted)' }}>
+              ({overload.prevSummary})
+            </span>
           )}
         </div>
 
         {(estimated1RM > 0 || tonnage > 0) && (
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }} className="mono">
+          <div className="mono" style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 11 }}>
             {tonnage > 0 && (
-              <span style={{ fontSize: 11, color: '#38bdf8', fontWeight: 700 }}>
+              <span style={{ color: 'var(--text-secondary)' }}>
                 {tonnage.toLocaleString('fr-FR')} kg
               </span>
             )}
             {estimated1RM > 0 && (
-              <span
-                style={{
-                  fontSize: 10.5,
-                  color: '#34d399',
-                  fontWeight: 700,
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 3,
-                }}
-              >
-                <TrendingUp size={11} /> 1RM ~{estimated1RM}kg
-              </span>
+              <span style={{ color: 'var(--accent-jade-bright)' }}>1RM ~{estimated1RM} kg</span>
             )}
           </div>
         )}
       </div>
 
-      {/* Mode Switch: Global Fast vs Per-Set Hybrid */}
-      <div style={{ marginTop: 12, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <span style={{ fontSize: 11, fontWeight: 700, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-          {log.usePerSet ? 'Saisie détaillée par série' : 'Saisie rapide globale'}
+      {/* Mode Switch */}
+      <div
+        style={{
+          marginTop: 10,
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+        }}
+      >
+        <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--text-muted)' }}>
+          {log.usePerSet ? 'Saisie par série' : 'Saisie rapide'}
         </span>
-        <button
-          type="button"
-          onClick={togglePerSetMode}
-          style={{
-            fontSize: 11.5,
-            fontWeight: 700,
-            color: '#38bdf8',
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: 4,
-            padding: '4px 8px',
-            borderRadius: 8,
-            background: 'var(--accent-sky-dim)',
-          }}
-        >
+        <button type="button" onClick={togglePerSetMode} className="btn-ghost-link">
           {log.usePerSet ? (
             <>
-              Mode rapide <ChevronUp size={14} />
+              Mode rapide <ChevronUp size={13} />
             </>
           ) : (
             <>
-              Détail série par série <ChevronDown size={14} />
+              Détail par série <ChevronDown size={13} />
             </>
           )}
         </button>
@@ -478,11 +580,10 @@ export function ExerciseCard({
 
       {/* Hybrid Logging UI */}
       {!log.usePerSet ? (
-        <div className="stepper-grid">
-          {/* Weight Stepper */}
+        <div className="stepper-grid" style={{ marginTop: 6 }}>
           <div className="stepper-box">
             <div className="stepper-label">
-              <span>Charge Réelle (kg)</span>
+              <span>Charge (kg)</span>
               {effectiveTargetWeight > 0 && (
                 <button
                   type="button"
@@ -496,9 +597,10 @@ export function ExerciseCard({
                       updatedAt: new Date().toISOString(),
                     });
                   }}
-                  style={{ fontSize: 10, color: '#fb923c', fontWeight: 800 }}
+                  className="mono"
+                  style={{ fontSize: 10.5, color: 'var(--accent-vermilion-bright)', fontWeight: 600 }}
                 >
-                  Copier {effectiveTargetWeight}kg
+                  Cible {effectiveTargetWeight}
                 </button>
               )}
             </div>
@@ -538,10 +640,9 @@ export function ExerciseCard({
             </div>
           </div>
 
-          {/* Reps / Seconds Stepper */}
           <div className="stepper-box">
             <div className="stepper-label">
-              <span>{parsedReps.isTimed ? 'Temps tenu (sec)' : 'Reps / série'}</span>
+              <span>{parsedReps.isTimed ? 'Temps (sec)' : 'Reps / série'}</span>
               <button
                 type="button"
                 onClick={() => {
@@ -554,9 +655,10 @@ export function ExerciseCard({
                     updatedAt: new Date().toISOString(),
                   });
                 }}
-                style={{ fontSize: 10, color: '#38bdf8', fontWeight: 800 }}
+                className="mono"
+                style={{ fontSize: 10.5, color: 'var(--text-secondary)', fontWeight: 600 }}
               >
-                Cible {parsedReps.max}
+                Max {parsedReps.max}
               </button>
             </div>
             <div className="stepper-row">
@@ -601,23 +703,22 @@ export function ExerciseCard({
           <div
             style={{
               display: 'grid',
-              gridTemplateColumns: '44px 1fr 1fr 48px',
+              gridTemplateColumns: '36px 1fr 1fr 44px',
               gap: 8,
-              fontSize: 10,
-              fontWeight: 800,
-              color: '#64748b',
-              textTransform: 'uppercase',
+              fontSize: 10.5,
+              fontWeight: 600,
+              color: 'var(--text-muted)',
               textAlign: 'center',
             }}
           >
-            <span>Série</span>
+            <span>#</span>
             <span>Charge (kg)</span>
             <span>{parsedReps.isTimed ? 'Sec' : 'Reps'}</span>
-            <span>Fait</span>
+            <span>OK</span>
           </div>
           {log.setLogs.map((s, idx) => (
             <div key={s.setIndex} className="perset-row">
-              <span className="mono" style={{ textAlign: 'center', fontSize: 13, fontWeight: 800, color: '#94a3b8' }}>
+              <span className="mono" style={{ textAlign: 'center', fontSize: 12, fontWeight: 600, color: 'var(--text-muted)' }}>
                 S{s.setIndex}
               </span>
               <input
@@ -643,7 +744,7 @@ export function ExerciseCard({
                 className={`perset-check ${s.done ? 'checked' : ''}`}
                 aria-label={`Valider série ${s.setIndex}`}
               >
-                <Check size={18} strokeWidth={3} />
+                <Check size={16} strokeWidth={2.75} />
               </button>
             </div>
           ))}
@@ -652,8 +753,8 @@ export function ExerciseCard({
 
       {/* RPE Selector */}
       <div style={{ marginTop: 12 }}>
-        <div style={{ fontSize: 10, fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-          RPE Ressenti (Effort perçu)
+        <div style={{ fontSize: 10.5, fontWeight: 600, color: 'var(--text-muted)' }}>
+          Effort perçu (RPE)
         </div>
         <div className="rpe-row">
           {RPE_OPTIONS.map((rpe) => {
@@ -679,15 +780,15 @@ export function ExerciseCard({
         </div>
       </div>
 
-      {/* Main Validate Button */}
+      {/* Main Validate Action */}
       <div style={{ marginTop: 14 }}>
         <button
           type="button"
           onClick={toggleDone}
           className={`btn-validate ${log.done ? 'done' : ''}`}
         >
-          <Check size={18} strokeWidth={3} />
-          {log.done ? 'EXERCICE VALIDÉ (FAIT)' : `VALIDER & LANCER REPOS (${exercise.rest})`}
+          <Check size={16} strokeWidth={2.75} />
+          {log.done ? 'Validé — marquer à faire' : `Valider · Repos ${exercise.rest}`}
         </button>
       </div>
     </article>

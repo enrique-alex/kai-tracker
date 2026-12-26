@@ -1,6 +1,15 @@
-import { useEffect, useState } from 'react';
-import { CheckCircle2, ChevronRight, Pause, Play, ShieldCheck, X } from 'lucide-react';
-import { playTimerFinishedChime, triggerHapticTap } from '../utils/audio';
+import { useEffect, useRef, useState } from 'react';
+import { CheckCircle2, ChevronRight, Pause, Play, X } from 'lucide-react';
+import type { AppPreferences } from '../types/workout';
+import {
+  playCountdownTick,
+  playSessionCompleteSound,
+  playTimerFinishedSound,
+  shouldEmitCountdownTick,
+  triggerHapticTap,
+  unlockAudio,
+} from '../utils/audio';
+import { sendTimerFinishedNotification } from '../utils/notifications';
 
 interface RoutineStep {
   title: string;
@@ -35,7 +44,7 @@ const KNEE_WARMUP_STEPS: RoutineStep[] = [
     durationSeconds: 40,
   },
   {
-    title: 'Élévations tibiales contre le mur (2×20)',
+    title: 'Élévations tibiales au mur (2×20)',
     detail: 'Fesses contre le mur, lève les pointes de pieds vers les tibias pour activer le tibial antérieur.',
     durationSeconds: 60,
   },
@@ -48,27 +57,27 @@ const KNEE_WARMUP_STEPS: RoutineStep[] = [
 
 const POSTURE_ROUTINE_STEPS: RoutineStep[] = [
   {
-    title: 'Étirement actif Psoas — Côté Gauche',
-    detail: 'Fente au sol, fessier contracté + rétroversion du bassin (rentre les fesses) pour libérer le psoas.',
+    title: 'Étirement actif Psoas — Côté gauche',
+    detail: 'Fente au sol, fessier contracté + rétroversion du bassin pour libérer le psoas.',
     durationSeconds: 30,
   },
   {
-    title: 'Étirement actif Psoas — Côté Droit',
-    detail: 'Fessier contracté + buste droit, sans cambrer les lombaires.',
+    title: 'Étirement actif Psoas — Côté droit',
+    detail: 'Fessier contracté et buste droit, sans cambrer les lombaires.',
     durationSeconds: 30,
   },
   {
-    title: 'Étirement Psoas — 2e passage (Gauche + Droit)',
+    title: 'Étirement Psoas — 2e passage (G + D)',
     detail: '30s par côté : respire profondément par le nez.',
     durationSeconds: 60,
   },
   {
-    title: 'Dead Bug / Bird-Dog Contrôlé (2×12)',
-    detail: 'Bas du dos plaqué au sol en permanence, mouvement lent des bras/jambes opposés.',
+    title: 'Dead Bug / Bird-Dog contrôlé (2×12)',
+    detail: 'Bas du dos plaqué au sol en permanence, mouvement lent des membres opposés.',
     durationSeconds: 90,
   },
   {
-    title: 'Pont Fessier / Planche Active (2×15 ou 2×45s)',
+    title: 'Pont fessier / Planche active',
     detail: 'Active les fessiers et verrouille le gainage profond en fin de séance Haut.',
     durationSeconds: 90,
   },
@@ -76,32 +85,57 @@ const POSTURE_ROUTINE_STEPS: RoutineStep[] = [
 
 interface GuidedRoutineModalProps {
   routineType: 'knee' | 'posture';
+  preferences: AppPreferences;
   onClose: () => void;
 }
 
-export function GuidedRoutineModal({ routineType, onClose }: GuidedRoutineModalProps) {
+export function GuidedRoutineModal({ routineType, preferences, onClose }: GuidedRoutineModalProps) {
   const steps = routineType === 'knee' ? KNEE_WARMUP_STEPS : POSTURE_ROUTINE_STEPS;
   const [stepIdx, setStepIdx] = useState(0);
   const [secondsLeft, setSecondsLeft] = useState(steps[0].durationSeconds);
   const [running, setRunning] = useState(true);
   const [completed, setCompleted] = useState(false);
-  const [targetEndMs, setTargetEndMs] = useState<number | null>(() => Date.now() + steps[0].durationSeconds * 1000);
+  const [targetEndMs, setTargetEndMs] = useState<number | null>(
+    () => Date.now() + steps[0].durationSeconds * 1000
+  );
+
+  const prefsRef = useRef(preferences);
+  const lastTickRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    prefsRef.current = preferences;
+  }, [preferences]);
 
   const currentStep = steps[stepIdx];
+
+  useEffect(() => {
+    unlockAudio();
+  }, []);
 
   useEffect(() => {
     if (!running || completed || !targetEndMs) return;
     const syncTick = () => {
       const left = Math.max(0, Math.ceil((targetEndMs - Date.now()) / 1000));
+      if (shouldEmitCountdownTick(left, lastTickRef.current)) {
+        lastTickRef.current = left;
+        playCountdownTick(prefsRef.current, left);
+      }
       if (left <= 0) {
-        playTimerFinishedChime();
+        lastTickRef.current = null;
         if (stepIdx < steps.length - 1) {
+          playTimerFinishedSound(prefsRef.current);
           const next = stepIdx + 1;
           const nextDur = steps[next].durationSeconds;
           setStepIdx(next);
           setSecondsLeft(nextDur);
           setTargetEndMs(Date.now() + nextDur * 1000);
         } else {
+          playSessionCompleteSound(prefsRef.current);
+          const doneLabel =
+            routineType === 'knee'
+              ? 'Échauffement genou (6 min) terminé.'
+              : 'Routine posturale (8 min) terminée.';
+          void sendTimerFinishedNotification(doneLabel, prefsRef.current.notificationsEnabled);
           setSecondsLeft(0);
           setCompleted(true);
           setRunning(false);
@@ -117,9 +151,10 @@ export function GuidedRoutineModal({ routineType, onClose }: GuidedRoutineModalP
       window.clearInterval(id);
       window.removeEventListener('visibilitychange', syncTick);
     };
-  }, [running, completed, stepIdx, steps, targetEndMs]);
+  }, [running, completed, stepIdx, steps, targetEndMs, routineType]);
 
   const handleToggleRun = () => {
+    unlockAudio();
     triggerHapticTap();
     if (running) {
       setRunning(false);
@@ -131,7 +166,9 @@ export function GuidedRoutineModal({ routineType, onClose }: GuidedRoutineModalP
   };
 
   const handleNext = () => {
+    unlockAudio();
     triggerHapticTap();
+    lastTickRef.current = null;
     if (stepIdx < steps.length - 1) {
       const next = stepIdx + 1;
       const nextDur = steps[next].durationSeconds;
@@ -139,103 +176,147 @@ export function GuidedRoutineModal({ routineType, onClose }: GuidedRoutineModalP
       setSecondsLeft(nextDur);
       setTargetEndMs(running ? Date.now() + nextDur * 1000 : null);
     } else {
+      playSessionCompleteSound(prefsRef.current);
       setCompleted(true);
       setRunning(false);
       setTargetEndMs(null);
     }
   };
 
+  const stepProgressPct =
+    currentStep.durationSeconds > 0
+      ? Math.max(0, Math.min(100, (secondsLeft / currentStep.durationSeconds) * 100))
+      : 0;
+
   return (
-    <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="Timer Routine Guidée">
+    <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="Routine guidée">
       <div className="modal-sheet">
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <ShieldCheck size={20} color={routineType === 'knee' ? '#38bdf8' : '#10b981'} />
-            <h3 style={{ margin: 0, fontSize: 16, fontWeight: 800 }}>
-              {routineType === 'knee' ? 'Échauffement Genou (6 min)' : 'Routine Posturale (8 min)'}
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: 10,
+            marginBottom: 14,
+          }}
+        >
+          <div style={{ minWidth: 0 }}>
+            <div style={{ fontSize: 10.5, fontWeight: 600, color: 'var(--text-muted)', letterSpacing: '0.06em', textTransform: 'uppercase' }}>
+              {routineType === 'knee' ? 'Protocole genou · 6 min' : 'Posture & gainage · 8 min'}
+            </div>
+            <h3 style={{ margin: '2px 0 0', fontSize: 16, fontWeight: 700, color: 'var(--text-primary)' }}>
+              {routineType === 'knee' ? 'Échauffement Osgood' : 'Routine posturale'}
             </h3>
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="Fermer"
-            style={{ width: 36, height: 36, borderRadius: 10, background: 'var(--bg-elevated)', color: '#cbd5e1', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+            style={{
+              width: 34,
+              height: 34,
+              borderRadius: 8,
+              border: '1px solid var(--border-subtle)',
+              background: 'transparent',
+              color: 'var(--text-secondary)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              flexShrink: 0,
+            }}
           >
-            <X size={18} />
+            <X size={17} />
           </button>
         </div>
 
-        <div style={{ display: 'flex', gap: 4, marginBottom: 16 }}>
+        {/* Hairline Step Segments */}
+        <div style={{ display: 'flex', gap: 4, marginBottom: 18 }}>
           {steps.map((_, idx) => (
             <div
               key={idx}
               style={{
                 flex: 1,
-                height: 5,
-                borderRadius: 99,
+                height: 2,
                 background:
                   idx < stepIdx || completed
-                    ? '#10b981'
+                    ? 'var(--accent-jade)'
                     : idx === stepIdx
-                    ? '#f97316'
-                    : 'rgba(148,163,184,0.2)',
+                    ? 'var(--accent-vermilion)'
+                    : 'var(--border-strong)',
               }}
             />
           ))}
         </div>
 
         {completed ? (
-          <div style={{ textAlign: 'center', padding: '18px 8px' }}>
-            <CheckCircle2 size={46} color="#10b981" style={{ margin: '0 auto 10px' }} />
-            <div style={{ fontSize: 18, fontWeight: 900, color: '#34d399' }}>Routine terminée !</div>
-            <p style={{ fontSize: 13, color: '#cbd5e1', marginTop: 6 }}>
+          <div style={{ textAlign: 'center', padding: '14px 4px 4px' }}>
+            <CheckCircle2 size={38} color="var(--accent-jade-bright)" style={{ margin: '0 auto 10px' }} />
+            <div style={{ fontSize: 17, fontWeight: 700, color: 'var(--text-primary)' }}>
+              Routine terminée
+            </div>
+            <p style={{ fontSize: 13, color: 'var(--text-secondary)', margin: '6px 0 18px', lineHeight: 1.5 }}>
               {routineType === 'knee'
-                ? 'Tendon rotulien prêt. Respecte la règle de décision douleur sur tes séries.'
-                : 'Colonne décompressée et psoas relâché. Belle séance !'}
+                ? 'Tendon rotulien prêt. Respecte le seuil douleur pendant tes séries.'
+                : 'Colonne décompressée et psoas relâché. Bonne récupération.'}
             </p>
-            <button type="button" onClick={onClose} className="btn-primary" style={{ width: '100%', marginTop: 14 }}>
-              Fermer et continuer
+            <button type="button" onClick={onClose} className="btn-primary" style={{ width: '100%' }}>
+              Retour à la séance
             </button>
           </div>
         ) : (
           <div>
-            <div className="badge badge-orange" style={{ marginBottom: 10 }}>
-              Étape {stepIdx + 1} / {steps.length}
+            <div className="mono" style={{ fontSize: 11, color: 'var(--accent-vermilion-bright)', fontWeight: 600, marginBottom: 6 }}>
+              {String(stepIdx + 1).padStart(2, '0')} / {String(steps.length).padStart(2, '0')}
             </div>
-            <div style={{ fontSize: 17, fontWeight: 800, color: '#f8fafc' }}>{currentStep.title}</div>
-            <p style={{ fontSize: 13, color: '#cbd5e1', lineHeight: 1.5, margin: '8px 0 18px' }}>
+            <div style={{ fontSize: 16.5, fontWeight: 700, color: 'var(--text-primary)', lineHeight: 1.3 }}>
+              {currentStep.title}
+            </div>
+            <p style={{ fontSize: 12.5, color: 'var(--text-secondary)', lineHeight: 1.55, margin: '6px 0 18px' }}>
               {currentStep.detail}
             </p>
 
             <div
               style={{
-                background: 'var(--bg-input)',
-                borderRadius: 16,
-                padding: '18px 14px',
+                borderTop: '1px solid var(--border-subtle)',
+                borderBottom: '1px solid var(--border-subtle)',
+                padding: '18px 0 16px',
                 textAlign: 'center',
-                border: '1px solid var(--border-subtle)',
-                marginBottom: 16,
+                marginBottom: 18,
               }}
             >
-              <div className="mono" style={{ fontSize: 44, fontWeight: 900, color: '#fb923c' }}>
+              <div className="mono" style={{ fontSize: 44, fontWeight: 700, color: 'var(--text-primary)', letterSpacing: '-0.03em' }}>
                 {secondsLeft}s
               </div>
-              <div style={{ fontSize: 11, color: '#64748b', marginTop: 2 }}>
+              <div
+                style={{
+                  height: 2,
+                  width: '100%',
+                  background: 'var(--border-subtle)',
+                  marginTop: 12,
+                  overflow: 'hidden',
+                }}
+              >
+                <div
+                  style={{
+                    height: '100%',
+                    width: `${stepProgressPct}%`,
+                    background: 'var(--accent-vermilion)',
+                    transition: 'width 0.3s linear',
+                  }}
+                />
+              </div>
+              <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 8 }}>
                 {running ? 'Décompte actif' : 'En pause'}
               </div>
             </div>
 
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-              <button
-                type="button"
-                onClick={handleToggleRun}
-                className="btn-secondary"
-              >
-                {running ? <Pause size={16} /> : <Play size={16} />}
+              <button type="button" onClick={handleToggleRun} className="btn-secondary">
+                {running ? <Pause size={15} /> : <Play size={15} />}
                 {running ? 'Pause' : 'Reprendre'}
               </button>
               <button type="button" onClick={handleNext} className="btn-primary">
-                Étape suivante <ChevronRight size={16} />
+                Suivante <ChevronRight size={15} />
               </button>
             </div>
           </div>
