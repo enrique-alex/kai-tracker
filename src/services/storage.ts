@@ -402,7 +402,7 @@ export function exportBackupJSON(state: AppState): string {
   return JSON.stringify(
     {
       exportedAt: new Date().toISOString(),
-      program: 'Winter Arc Phase 3 (S17-S24)',
+      program: 'KAI — Phase 3 (S17-S24)',
       logs: state.logs,
       biometrics: state.biometrics,
       sessionKneeCheck: state.sessionKneeCheck,

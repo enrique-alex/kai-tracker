@@ -67,7 +67,7 @@ export async function sendTimerFinishedNotification(
     body: label || 'Prêt pour la série suivante.',
     icon: iconUrl,
     badge: iconUrl,
-    tag: 'winter-arc-rest-timer',
+    tag: 'kai-rest-timer',
   };
 
   try {

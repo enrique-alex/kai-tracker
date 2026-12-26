@@ -6,8 +6,11 @@
   </p>
 
   <p>
-    <a href="https://github.com/enrique-alex/winter-arc-tracker/actions/workflows/deploy.yml">
-      <img src="https://github.com/enrique-alex/winter-arc-tracker/actions/workflows/deploy.yml/badge.svg" alt="Deploy to GitHub Pages" />
+    <a href="https://github.com/enrique-alex/kai-tracker/actions/workflows/deploy.yml">
+      <img src="https://github.com/enrique-alex/kai-tracker/actions/workflows/deploy.yml/badge.svg" alt="Deploy KAI PWA to GitHub Pages" />
+    </a>
+    <a href="https://github.com/enrique-alex/kai-tracker/actions/workflows/ci.yml">
+      <img src="https://github.com/enrique-alex/kai-tracker/actions/workflows/ci.yml/badge.svg" alt="CI Tests, Lint & Build" />
     </a>
     <img src="https://img.shields.io/badge/React-19-0B0B0D?logo=react&logoColor=61DAFB" alt="React 19" />
     <img src="https://img.shields.io/badge/TypeScript-7.0-0B0B0D?logo=typescript&logoColor=3178C6" alt="TypeScript 7" />
@@ -19,7 +22,7 @@
   </p>
 
   <p>
-    <a href="https://enrique-alex.github.io/winter-arc-tracker/"><strong>Open Live App (GitHub Pages)</strong></a>
+    <a href="https://enrique-alex.github.io/kai-tracker/"><strong>Open Live App (GitHub Pages)</strong></a>
     &nbsp;·&nbsp;
     <a href="#screenshots">Screenshots</a>
     &nbsp;·&nbsp;
@@ -130,8 +133,8 @@ You can use **KAI** purely locally or link it to your own private Google Sheet i
 **Prerequisites:** Node.js `22+` and `npm`.
 
 ```bash
-git clone https://github.com/enrique-alex/winter-arc-tracker.git
-cd winter-arc-tracker
+git clone https://github.com/enrique-alex/kai-tracker.git
+cd kai-tracker
 npm ci
 npm run dev
 ```
@@ -168,7 +171,7 @@ Available scripts in [`package.json`](package.json):
 
 ### 3. Deploy Your Own Fork to GitHub Pages
 
-[`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) automatically runs `npm ci`, `npm test`, `npm run build`, and publishes `dist/` to GitHub Pages on every push to `main`.
+[`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) automatically runs `npm ci`, `npm test`, `npm run lint`, `npm run build`, and publishes `dist/` to GitHub Pages on every push to `main`, while [`.github/workflows/ci.yml`](.github/workflows/ci.yml) verifies every Pull Request.
 
 If you rename your fork, update the production `base` path in [`vite.config.ts`](vite.config.ts):
 
@@ -190,7 +193,9 @@ Then enable **Settings → Pages → Source: GitHub Actions**.
 ## Project Structure
 
 ```text
-├── .github/workflows/deploy.yml       # CI test, build & GitHub Pages deployment
+├── .github/workflows/
+│   ├── ci.yml                         # Automated PR checks (tests, lint, build)
+│   └── deploy.yml                     # Main CI & GitHub Pages deployment
 ├── apps-script/Code.gs                # Hardened Google Apps Script sync bridge
 ├── docs/screenshots/                  # Mobile UI preview screenshots (390×844)
 ├── public/
