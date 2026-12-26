@@ -1,4 +1,4 @@
-name: Deploy Winter Arc PWA to GitHub Pages
+name: Deploy KAI PWA to GitHub Pages
 
 on:
   push:
@@ -32,6 +32,9 @@ jobs:
 
       - name: Run unit tests
         run: npm test
+
+      - name: Run linter
+        run: npm run lint
 
       - name: Build production bundle
         run: npm run build
