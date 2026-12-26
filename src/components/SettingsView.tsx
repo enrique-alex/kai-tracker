@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Bell,
   Check,
@@ -8,16 +8,34 @@ import {
   CloudUpload,
   Copy,
   ExternalLink,
+  Music,
   RefreshCw,
   ShieldAlert,
+  Square,
   Trash2,
+  Upload,
   Volume2,
 } from 'lucide-react';
 import appsScriptCode from '../../apps-script/Code.gs?raw';
+import {
+  deleteCustomAudioClip,
+  loadAllCustomAudioMeta,
+  saveCustomAudioClip,
+  type CustomAudioMeta,
+  type CustomAudioSlot,
+} from '../services/customAudioStore';
 import { pingSheetsBridge } from '../services/sheetsSync';
 import { exportBackupJSON, exportWorkoutsCSV } from '../services/storage';
 import type { AppPreferences, AppState, SoundProfile, SyncSettings } from '../types/workout';
-import { previewSoundProfile, triggerHapticTap, unlockAudio } from '../utils/audio';
+import {
+  clearCustomAudioSlot,
+  previewCustomAudio,
+  previewSoundProfile,
+  setCustomAudioBlob,
+  stopActiveAudio,
+  triggerHapticTap,
+  unlockAudio,
+} from '../utils/audio';
 import {
   getNotificationStatus,
   requestNotificationPermission,
@@ -39,10 +57,10 @@ interface SettingsViewProps {
   onNotify: (msg: string) => void;
 }
 
-const SOUND_OPTIONS: Array<{ id: SoundProfile; label: string }> = [
-  { id: 'dojo', label: 'Dojo' },
-  { id: 'studio', label: 'Studio' },
-  { id: 'tactical', label: 'Tactique' },
+const SOUND_OPTIONS: Array<{ id: SoundProfile; label: string; hint: string }> = [
+  { id: 'dojo', label: 'Dojo', hint: 'Taiko & Gong · Baki / Vagabond' },
+  { id: 'studio', label: 'Éveil', hint: 'Sombre & Épique · JJK / Solo Leveling' },
+  { id: 'tactical', label: 'Shōnen', hint: 'Fanfare & Impact · Ippo / Bleach' },
 ];
 
 export function SettingsView({
@@ -63,12 +81,58 @@ export function SettingsView({
   const [showSetupGuide, setShowSetupGuide] = useState(false);
   const [showCodeBox, setShowCodeBox] = useState(false);
   const [notifStatus, setNotifStatus] = useState(() => getNotificationStatus());
+  const [customClips, setCustomClips] = useState<Partial<Record<CustomAudioSlot, CustomAudioMeta>>>({});
+
+  useEffect(() => {
+    let active = true;
+    void loadAllCustomAudioMeta().then((meta) => {
+      if (active) setCustomClips(meta);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const { preferences } = state;
   const pinTrimmed = state.syncSettings.pin.trim();
   const isWeakOrDefaultPin =
     pinTrimmed === '2026' || pinTrimmed.length < 6 || remoteDefaultPinWarn;
   const wakeLockSupported = isWakeLockSupported();
+
+  const handleImportCustomAudio = async (
+    slot: CustomAudioSlot,
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const meta = await saveCustomAudioClip(slot, file);
+      setCustomAudioBlob(slot, file);
+      setCustomClips((prev) => ({ ...prev, [slot]: meta }));
+      onNotify(`OST enregistré localement : ${meta.name}`);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Erreur import audio';
+      onNotify(msg);
+    }
+  };
+
+  const handleRemoveCustomAudio = async (slot: CustomAudioSlot) => {
+    stopActiveAudio();
+    triggerHapticTap();
+    try {
+      await deleteCustomAudioClip(slot);
+      clearCustomAudioSlot(slot);
+      setCustomClips((prev) => {
+        const next = { ...prev };
+        delete next[slot];
+        return next;
+      });
+      onNotify('OST personnel retiré (son intégré actif).');
+    } catch {
+      onNotify('Impossible de retirer le fichier audio.');
+    }
+  };
 
   const handleToggleNotifications = async () => {
     unlockAudio();
@@ -184,10 +248,10 @@ export function SettingsView({
         </p>
       </section>
 
-      {/* 1. Audio, Timer & Notifications */}
+      {/* 1. Audio, Chrono, OST & Quotes */}
       <section className="editorial-section" style={{ borderTop: 'none', paddingTop: 18 }}>
         <h3 className="section-heading" style={{ marginBottom: 8 }}>
-          Audio, chrono &amp; notifications
+          Audio, OST &amp; ambiance
         </h3>
 
         <div className="setting-row">
@@ -195,8 +259,8 @@ export function SettingsView({
             <div style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--text-primary)' }}>
               Sons du chronomètre
             </div>
-            <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 2 }}>
-              Signal clair en fin de repos et d’isométrie
+            <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 2, lineHeight: 1.4 }}>
+              Optimisé iPhone (lecture média active même en mode silencieux).
             </div>
           </div>
           <button
@@ -208,6 +272,7 @@ export function SettingsView({
             onClick={() => {
               unlockAudio();
               triggerHapticTap();
+              if (preferences.soundEnabled) stopActiveAudio();
               onUpdatePreferences({ soundEnabled: !preferences.soundEnabled });
             }}
           />
@@ -219,24 +284,43 @@ export function SettingsView({
               display: 'flex',
               justifyContent: 'space-between',
               alignItems: 'center',
+              gap: 8,
               marginBottom: 8,
             }}
           >
-            <span style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--text-secondary)' }}>
-              Timbre sonore
-            </span>
-            <button
-              type="button"
-              onClick={() => {
-                previewSoundProfile(preferences.soundProfile);
-                onNotify(`Aperçu timbre « ${SOUND_OPTIONS.find((o) => o.id === preferences.soundProfile)?.label} »`);
-              }}
-              className="timer-chip"
-            >
-              <Volume2 size={12} /> Tester
-            </button>
+            <div style={{ minWidth: 0 }}>
+              <div style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--text-secondary)' }}>
+                Ambiance sonore intégrée
+              </div>
+              <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 1 }}>
+                {SOUND_OPTIONS.find((o) => o.id === preferences.soundProfile)?.hint}
+              </div>
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+              <button
+                type="button"
+                onClick={() => {
+                  previewSoundProfile(preferences.soundProfile);
+                  onNotify(`Lecture « ${SOUND_OPTIONS.find((o) => o.id === preferences.soundProfile)?.label} »`);
+                }}
+                className="timer-chip"
+              >
+                <Volume2 size={12} /> Tester
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  stopActiveAudio();
+                  triggerHapticTap();
+                }}
+                className="timer-chip"
+                aria-label="Arrêter l’aperçu sonore"
+              >
+                <Square size={10} />
+              </button>
+            </div>
           </div>
-          <div className="segmented-control" role="radiogroup" aria-label="Choix du timbre sonore">
+          <div className="segmented-control" role="radiogroup" aria-label="Choix de l’ambiance sonore">
             {SOUND_OPTIONS.map((opt) => {
               const active = preferences.soundProfile === opt.id;
               return (
@@ -258,13 +342,162 @@ export function SettingsView({
           </div>
         </div>
 
+        {/* Local Personal Anime OST Importer (IndexedDB only, never pushed to GitHub) */}
+        <div style={{ padding: '14px 0', borderBottom: '1px solid var(--border-subtle)', display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <div>
+            <div style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: 6 }}>
+              <Music size={13} color="var(--accent-vermilion-bright)" /> OST d’animé personnel
+            </div>
+            <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 2, lineHeight: 1.4 }}>
+              Importe un MP3 / M4A / WAV depuis ton téléphone. Stocké uniquement en local (IndexedDB), jamais envoyé sur GitHub.
+            </div>
+          </div>
+
+          {(['timerEnd', 'sessionComplete'] as const).map((slot) => {
+            const clip = customClips[slot];
+            const isTimer = slot === 'timerEnd';
+            return (
+              <div
+                key={slot}
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 6,
+                  paddingLeft: 10,
+                  borderLeft: `2px solid ${clip ? 'var(--accent-jade)' : 'var(--border-strong)'}`,
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                  <div style={{ minWidth: 0, flex: 1 }}>
+                    <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)' }}>
+                      {isTimer ? 'Fin de chrono (00:00)' : 'Fin de séance (7/7)'}
+                    </div>
+                    <div
+                      style={{
+                        fontSize: 11,
+                        color: clip ? 'var(--accent-jade-bright)' : 'var(--text-muted)',
+                        whiteSpace: 'nowrap',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                      }}
+                    >
+                      {clip ? clip.name : 'Ambiance intégrée active'}
+                    </div>
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+                    <label className="timer-chip" style={{ cursor: 'pointer' }}>
+                      <Upload size={11} /> {clip ? 'Remplacer' : 'Importer OST'}
+                      <input
+                        type="file"
+                        accept="audio/*,.mp3,.m4a,.wav,.aac,.ogg"
+                        onChange={(e) => void handleImportCustomAudio(slot, e)}
+                        style={{ display: 'none' }}
+                      />
+                    </label>
+                    {clip && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const ok = previewCustomAudio(
+                              slot,
+                              preferences.customTimerStartSec,
+                              preferences.customTimerDurationSec
+                            );
+                            if (!ok) onNotify('Recharge la page puis réessaie.');
+                          }}
+                          className="timer-chip"
+                        >
+                          <Volume2 size={11} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void handleRemoveCustomAudio(slot)}
+                          className="timer-chip"
+                          aria-label={`Retirer OST ${isTimer ? 'fin de chrono' : 'fin de séance'}`}
+                          style={{ color: 'var(--accent-crimson-bright)' }}
+                        >
+                          <Trash2 size={11} />
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+
+          {(customClips.timerEnd || customClips.sessionComplete) && (
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, paddingTop: 2 }}>
+              <div>
+                <label style={{ display: 'block', fontSize: 10.5, fontWeight: 600, color: 'var(--text-muted)', marginBottom: 4 }}>
+                  Départ drop chrono (sec)
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  max={600}
+                  value={preferences.customTimerStartSec}
+                  onChange={(e) =>
+                    onUpdatePreferences({
+                      customTimerStartSec: Math.max(0, Math.min(600, Math.round(Number(e.target.value) || 0))),
+                    })
+                  }
+                  className="field-input mono"
+                  style={{ minHeight: 38, fontSize: 13 }}
+                />
+              </div>
+              <div>
+                <label style={{ display: 'block', fontSize: 10.5, fontWeight: 600, color: 'var(--text-muted)', marginBottom: 4 }}>
+                  Durée max (sec)
+                </label>
+                <input
+                  type="number"
+                  min={2}
+                  max={30}
+                  value={preferences.customTimerDurationSec}
+                  onChange={(e) =>
+                    onUpdatePreferences({
+                      customTimerDurationSec: Math.max(2, Math.min(30, Math.round(Number(e.target.value) || 10))),
+                    })
+                  }
+                  className="field-input mono"
+                  style={{ minHeight: 38, fontSize: 13 }}
+                />
+              </div>
+            </div>
+          )}
+        </div>
+
+        <div className="setting-row">
+          <div>
+            <div style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--text-primary)' }}>
+              Citations d’animé
+            </div>
+            <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 2 }}>
+              Motivation transformation (Vagabond, Baki, Ippo, Berserk…)
+            </div>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={preferences.quotesEnabled}
+            aria-label="Afficher les citations d’animé"
+            className="setting-toggle"
+            onClick={() => {
+              triggerHapticTap();
+              onUpdatePreferences({ quotesEnabled: !preferences.quotesEnabled });
+            }}
+          />
+        </div>
+
         <div className="setting-row">
           <div>
             <div style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--text-primary)' }}>
               Décompte 3–2–1
             </div>
             <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 2 }}>
-              Trois repères discrets avant la fin du repos
+              Trois repères percussifs avant la fin du repos
             </div>
           </div>
           <button

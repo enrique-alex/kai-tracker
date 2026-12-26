@@ -40,10 +40,12 @@ import type {
   WeekId,
 } from './types/workout';
 import {
+  hydrateCustomAudio,
   playCountdownTick,
   playSessionCompleteSound,
   playTimerFinishedSound,
   shouldEmitCountdownTick,
+  stopActiveAudio,
   triggerHapticTap,
   unlockAudio,
 } from './utils/audio';
@@ -150,6 +152,7 @@ export function App() {
     const flushLocal = () => saveAppState(stateRef.current);
     window.addEventListener('pagehide', flushLocal);
     window.addEventListener('visibilitychange', flushLocal);
+    void hydrateCustomAudio();
     return () => {
       window.removeEventListener('pagehide', flushLocal);
       window.removeEventListener('visibilitychange', flushLocal);
@@ -871,7 +874,10 @@ export function App() {
           onTogglePause={toggleTimerPause}
           onAdjust={adjustTimer}
           onReset={resetTimer}
-          onClose={() => setTimer((prev) => ({ ...prev, active: false, isRunning: false }))}
+          onClose={() => {
+            stopActiveAudio();
+            setTimer((prev) => ({ ...prev, active: false, isRunning: false }));
+          }}
         />
       )}
 

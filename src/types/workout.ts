@@ -115,6 +115,9 @@ export interface AppPreferences {
   actionSounds: boolean;
   notificationsEnabled: boolean;
   wakeLockEnabled: boolean;
+  quotesEnabled: boolean;
+  customTimerStartSec: number;
+  customTimerDurationSec: number;
 }
 
 export interface PendingSyncOp {

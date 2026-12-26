@@ -192,6 +192,9 @@ describe('Security, CSV/JSON Sanitization & Sync URL Guards', () => {
         actionSounds: false,
         notificationsEnabled: true,
         wakeLockEnabled: 123,
+        quotesEnabled: false,
+        customTimerStartSec: 9999,
+        customTimerDurationSec: 1,
       })
     ).toEqual({
       soundEnabled: false,
@@ -200,6 +203,9 @@ describe('Security, CSV/JSON Sanitization & Sync URL Guards', () => {
       actionSounds: false,
       notificationsEnabled: true,
       wakeLockEnabled: true,
+      quotesEnabled: false,
+      customTimerStartSec: 600,
+      customTimerDurationSec: 2,
     });
   });
 });

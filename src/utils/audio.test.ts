@@ -1,12 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import {
+  clearCustomAudioSlot,
+  hasCustomAudioSlot,
+  hydrateCustomAudio,
   playCountdownTick,
   playSessionCompleteSound,
   playTimerFinishedChime,
   playTimerFinishedSound,
   playValidationSound,
+  previewCustomAudio,
   previewSoundProfile,
   shouldEmitCountdownTick,
+  stopActiveAudio,
   triggerHapticTap,
   unlockAudio,
 } from './audio';
@@ -17,7 +22,7 @@ import {
 } from './notifications';
 import { isWakeLockSupported } from './wakeLock';
 
-describe('Audio, Countdown, Notifications & Wake Lock Guards', () => {
+describe('Audio, Countdown, Custom OST, Notifications & Wake Lock Guards', () => {
   it('emits 3-2-1 countdown ticks once per second only inside [1..3]', () => {
     expect(shouldEmitCountdownTick(4, null)).toBe(false);
     expect(shouldEmitCountdownTick(3, null)).toBe(true);
@@ -30,14 +35,34 @@ describe('Audio, Countdown, Notifications & Wake Lock Guards', () => {
     expect(shouldEmitCountdownTick(-1, null)).toBe(false);
   });
 
-  it('degrades gracefully without throwing when browser audio APIs are absent', () => {
+  it('degrades gracefully without throwing when browser audio / IndexedDB APIs are absent', async () => {
+    await expect(hydrateCustomAudio()).resolves.toBeUndefined();
+    expect(hasCustomAudioSlot('timerEnd')).toBe(false);
+    expect(previewCustomAudio('timerEnd', 0, 10)).toBe(false);
+    expect(() => clearCustomAudioSlot('timerEnd')).not.toThrow();
+    expect(() => stopActiveAudio()).not.toThrow();
     expect(() => unlockAudio()).not.toThrow();
     expect(() => triggerHapticTap()).not.toThrow();
     expect(() => playTimerFinishedChime()).not.toThrow();
+
     (['dojo', 'studio', 'tactical'] as const).forEach((profile) => {
       expect(() => previewSoundProfile(profile)).not.toThrow();
-      expect(() => playTimerFinishedSound({ soundEnabled: true, soundProfile: profile })).not.toThrow();
-      expect(() => playTimerFinishedSound({ soundEnabled: false, soundProfile: profile })).not.toThrow();
+      expect(() =>
+        playTimerFinishedSound({
+          soundEnabled: true,
+          soundProfile: profile,
+          customTimerStartSec: 0,
+          customTimerDurationSec: 10,
+        })
+      ).not.toThrow();
+      expect(() =>
+        playTimerFinishedSound({
+          soundEnabled: false,
+          soundProfile: profile,
+          customTimerStartSec: 0,
+          customTimerDurationSec: 10,
+        })
+      ).not.toThrow();
       expect(() =>
         playCountdownTick({ soundEnabled: true, soundProfile: profile, countdownTicks: true }, 2)
       ).not.toThrow();
@@ -45,7 +70,13 @@ describe('Audio, Countdown, Notifications & Wake Lock Guards', () => {
         playValidationSound({ soundEnabled: true, soundProfile: profile, actionSounds: true })
       ).not.toThrow();
       expect(() =>
-        playSessionCompleteSound({ soundEnabled: true, soundProfile: profile, actionSounds: true })
+        playSessionCompleteSound({
+          soundEnabled: true,
+          soundProfile: profile,
+          actionSounds: true,
+          customTimerStartSec: 0,
+          customTimerDurationSec: 10,
+        })
       ).not.toThrow();
     });
   });

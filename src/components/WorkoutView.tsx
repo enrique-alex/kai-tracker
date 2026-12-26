@@ -8,6 +8,7 @@ import {
   ShieldAlert,
 } from 'lucide-react';
 import { BASE_WORKOUTS, WEEKS_META } from '../data/program';
+import { getCompletionQuote, getSessionQuote } from '../data/quotes';
 import type { AppPreferences, ExerciseLog, WeekId } from '../types/workout';
 import {
   playSessionCompleteSound,
@@ -54,6 +55,7 @@ export function WorkoutView({
 }: WorkoutViewProps) {
   const [routineModal, setRoutineModal] = useState<'knee' | 'posture' | null>(null);
   const [showDirective, setShowDirective] = useState(false);
+  const [quoteOffset, setQuoteOffset] = useState(0);
 
   const exerciseRefs = useRef<Array<HTMLDivElement | null>>([]);
   const scrollTimeoutRef = useRef<number | null>(null);
@@ -308,6 +310,56 @@ export function WorkoutView({
           </button>
         </div>
 
+        {preferences.quotesEnabled && !allWorkoutDone && (() => {
+          const quote = getSessionQuote(
+            selectedWeekId,
+            selectedWorkoutIdx,
+            weekMeta.isPeak,
+            weekMeta.isDeload,
+            quoteOffset
+          );
+          return (
+            <button
+              type="button"
+              onClick={() => {
+                triggerHapticTap();
+                setQuoteOffset((n) => n + 1);
+              }}
+              aria-label="Changer la citation de motivation"
+              style={{
+                width: '100%',
+                marginTop: 10,
+                padding: '6px 0 6px 10px',
+                borderLeft: '2px solid var(--accent-vermilion)',
+                textAlign: 'left',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 2,
+              }}
+            >
+              <span
+                style={{
+                  fontSize: 12,
+                  lineHeight: 1.4,
+                  color: 'var(--text-secondary)',
+                  fontStyle: 'italic',
+                }}
+              >
+                « {quote.text} »
+              </span>
+              <span
+                style={{
+                  fontSize: 10.5,
+                  color: 'var(--text-muted)',
+                  fontWeight: 600,
+                }}
+              >
+                — {quote.character} · {quote.anime}
+              </span>
+            </button>
+          );
+        })()}
+
         {showDirective && (
           <div
             style={{
@@ -466,10 +518,43 @@ export function WorkoutView({
         })}
       </div>
 
+      {/* Session Completed Anime Banner */}
+      {allWorkoutDone && preferences.quotesEnabled && (() => {
+        const doneQuote = getCompletionQuote(selectedWeekId, selectedWorkoutIdx);
+        return (
+          <div
+            style={{
+              marginTop: 18,
+              padding: '12px 14px',
+              borderLeft: '2px solid var(--accent-jade)',
+              background: 'var(--accent-jade-dim)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 4,
+            }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+              <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--accent-jade-bright)' }}>
+                Séance accomplie · 7/7
+              </span>
+              <span className="mono" style={{ fontSize: 11.5, color: 'var(--text-primary)', fontWeight: 600 }}>
+                {sessionTonnage.toLocaleString('fr-FR')} kg
+              </span>
+            </div>
+            <p style={{ margin: 0, fontSize: 12.5, lineHeight: 1.45, color: 'var(--text-primary)', fontStyle: 'italic' }}>
+              « {doneQuote.text} »
+            </p>
+            <span style={{ fontSize: 10.5, color: 'var(--text-secondary)', fontWeight: 600 }}>
+              — {doneQuote.character} · {doneQuote.anime}
+            </span>
+          </div>
+        );
+      })()}
+
       {/* Bottom Session Actions */}
       <div
         style={{
-          marginTop: 18,
+          marginTop: 16,
           display: 'grid',
           gridTemplateColumns: hasSyncConfigured ? '1fr 1fr' : '1fr',
           gap: 10,

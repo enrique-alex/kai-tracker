@@ -88,7 +88,16 @@ export const DEFAULT_PREFERENCES: AppPreferences = {
   actionSounds: true,
   notificationsEnabled: false,
   wakeLockEnabled: true,
+  quotesEnabled: true,
+  customTimerStartSec: 0,
+  customTimerDurationSec: 10,
 };
+
+function clampInt(val: unknown, min: number, max: number, fallback: number): number {
+  const num = typeof val === 'number' ? val : Number(val);
+  if (!Number.isFinite(num)) return fallback;
+  return Math.max(min, Math.min(max, Math.round(num)));
+}
 
 export function sanitizePreferences(raw: unknown): AppPreferences {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
@@ -110,6 +119,9 @@ export function sanitizePreferences(raw: unknown): AppPreferences {
         : DEFAULT_PREFERENCES.notificationsEnabled,
     wakeLockEnabled:
       typeof obj.wakeLockEnabled === 'boolean' ? obj.wakeLockEnabled : DEFAULT_PREFERENCES.wakeLockEnabled,
+    quotesEnabled: typeof obj.quotesEnabled === 'boolean' ? obj.quotesEnabled : DEFAULT_PREFERENCES.quotesEnabled,
+    customTimerStartSec: clampInt(obj.customTimerStartSec, 0, 600, DEFAULT_PREFERENCES.customTimerStartSec),
+    customTimerDurationSec: clampInt(obj.customTimerDurationSec, 2, 30, DEFAULT_PREFERENCES.customTimerDurationSec),
   };
 }
 
