@@ -17,7 +17,7 @@ import {
   sanitizeIntegerInput,
 } from './calculations';
 
-describe('Winter Arc Calculations Engine', () => {
+describe('KAI Phase 3 Calculations Engine', () => {
   it('builds 224 exercises and 756 total planned sets across 8 weeks', () => {
     const logs = buildInitialLogs();
     const bio = buildInitialBiometrics();
