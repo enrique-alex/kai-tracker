@@ -1,13 +1,13 @@
 {
-  "name": "Winter Arc — Suivi Phase 3",
-  "short_name": "Winter Arc",
-  "description": "Application mobile-first de suivi musculation Phase 3 Winter Arc (S17-S24) synchronisée avec Google Sheets.",
+  "name": "KAI — Corps · Mental · Esprit",
+  "short_name": "KAI",
+  "description": "Compagnon mobile-first de transformation Corps, Mental & Esprit (Phase 3 · S17–S24) synchronisé avec Google Sheets.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#09090B",
-  "theme_color": "#09090B",
+  "background_color": "#0B0B0D",
+  "theme_color": "#0B0B0D",
   "lang": "fr",
   "icons": [
     {

@@ -201,7 +201,7 @@ export function BiometricsView({
           </div>
 
           <div>
-            <label style={{ display: 'block', fontSize: 11, fontWeight: 600, color: 'var(--accent-vermilion-bright)', marginBottom: 4 }}>
+            <label style={{ display: 'block', fontSize: 11, fontWeight: 600, color: 'var(--accent-bronze-bright)', marginBottom: 4 }}>
               Poids à jeun (kg)
             </label>
             <input
@@ -366,7 +366,7 @@ export function BiometricsView({
               minHeight: 42,
               background: current.creatineWater ? 'var(--accent-jade-dim)' : 'transparent',
               borderColor: current.creatineWater
-                ? 'rgba(61, 158, 122, 0.45)'
+                ? 'rgba(74, 155, 127, 0.45)'
                 : 'var(--border-strong)',
               color: current.creatineWater ? 'var(--accent-jade-bright)' : 'var(--text-secondary)',
             }}

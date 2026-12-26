@@ -346,7 +346,7 @@ export function SettingsView({
         <div style={{ padding: '14px 0', borderBottom: '1px solid var(--border-subtle)', display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div>
             <div style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: 6 }}>
-              <Music size={13} color="var(--accent-vermilion-bright)" /> OST d’animé personnel
+              <Music size={13} color="var(--accent-bronze-bright)" /> OST d’animé personnel
             </div>
             <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 2, lineHeight: 1.4 }}>
               Importe un MP3 / M4A / WAV depuis ton téléphone. Stocké uniquement en local (IndexedDB), jamais envoyé sur GitHub.
@@ -475,7 +475,7 @@ export function SettingsView({
               Citations d’animé
             </div>
             <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 2 }}>
-              Motivation transformation (Vagabond, Baki, Ippo, Berserk…)
+              Corps · Mental · Esprit (Vinland Saga, Parasyte, Vagabond…)
             </div>
           </div>
           <button
@@ -690,7 +690,7 @@ export function SettingsView({
             style={{
               background: state.syncSettings.autoSync ? 'var(--accent-jade-dim)' : 'transparent',
               borderColor: state.syncSettings.autoSync
-                ? 'rgba(61, 158, 122, 0.45)'
+                ? 'rgba(74, 155, 127, 0.45)'
                 : 'var(--border-strong)',
               color: state.syncSettings.autoSync
                 ? 'var(--accent-jade-bright)'
@@ -829,7 +829,7 @@ export function SettingsView({
               triggerHapticTap();
               downloadFile(
                 exportWorkoutsCSV(state.logs),
-                `winter_arc_phase3_${new Date().toISOString().slice(0, 10)}.csv`,
+                `kai_phase3_${new Date().toISOString().slice(0, 10)}.csv`,
                 'text/csv;charset=utf-8'
               );
               onNotify('Export CSV téléchargé.');
@@ -845,7 +845,7 @@ export function SettingsView({
               triggerHapticTap();
               downloadFile(
                 exportBackupJSON(state),
-                `winter_arc_backup_${new Date().toISOString().slice(0, 10)}.json`,
+                `kai_backup_${new Date().toISOString().slice(0, 10)}.json`,
                 'application/json'
               );
               onNotify('Sauvegarde JSON téléchargée.');
@@ -895,7 +895,7 @@ export function SettingsView({
             }}
             className="btn-secondary"
             style={{
-              borderColor: 'rgba(217, 74, 88, 0.35)',
+              borderColor: 'rgba(201, 83, 94, 0.38)',
               color: 'var(--accent-crimson-bright)',
             }}
           >

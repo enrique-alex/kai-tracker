@@ -1,5 +1,5 @@
 import { BASE_WORKOUTS, WEEKS_META } from '../data/program';
-import type { AppPreferences, AppState, BiometricEntry, ExerciseLog, SetEntry, SoundProfile } from '../types/workout';
+import type { AppPreferences, AppState, BiometricEntry, ExerciseLog, QuoteFilter, SetEntry, SoundProfile } from '../types/workout';
 import {
   buildDefaultSetLogs,
   buildInitialBiometrics,
@@ -80,6 +80,7 @@ function sanitizeBiometricEntry(raw: unknown, base: BiometricEntry): BiometricEn
 }
 
 const VALID_SOUND_PROFILES = new Set<SoundProfile>(['dojo', 'studio', 'tactical']);
+const VALID_QUOTE_FILTERS = new Set<QuoteFilter>(['all', 'corps', 'mental', 'esprit']);
 
 export const DEFAULT_PREFERENCES: AppPreferences = {
   soundEnabled: true,
@@ -89,6 +90,7 @@ export const DEFAULT_PREFERENCES: AppPreferences = {
   notificationsEnabled: false,
   wakeLockEnabled: true,
   quotesEnabled: true,
+  quotePillar: 'all',
   customTimerStartSec: 0,
   customTimerDurationSec: 10,
 };
@@ -108,6 +110,10 @@ export function sanitizePreferences(raw: unknown): AppPreferences {
     typeof obj.soundProfile === 'string' && VALID_SOUND_PROFILES.has(obj.soundProfile as SoundProfile)
       ? (obj.soundProfile as SoundProfile)
       : DEFAULT_PREFERENCES.soundProfile;
+  const quotePillar =
+    typeof obj.quotePillar === 'string' && VALID_QUOTE_FILTERS.has(obj.quotePillar as QuoteFilter)
+      ? (obj.quotePillar as QuoteFilter)
+      : DEFAULT_PREFERENCES.quotePillar;
   return {
     soundEnabled: typeof obj.soundEnabled === 'boolean' ? obj.soundEnabled : DEFAULT_PREFERENCES.soundEnabled,
     soundProfile: profile,
@@ -120,6 +126,7 @@ export function sanitizePreferences(raw: unknown): AppPreferences {
     wakeLockEnabled:
       typeof obj.wakeLockEnabled === 'boolean' ? obj.wakeLockEnabled : DEFAULT_PREFERENCES.wakeLockEnabled,
     quotesEnabled: typeof obj.quotesEnabled === 'boolean' ? obj.quotesEnabled : DEFAULT_PREFERENCES.quotesEnabled,
+    quotePillar,
     customTimerStartSec: clampInt(obj.customTimerStartSec, 0, 600, DEFAULT_PREFERENCES.customTimerStartSec),
     customTimerDurationSec: clampInt(obj.customTimerDurationSec, 2, 30, DEFAULT_PREFERENCES.customTimerDurationSec),
   };

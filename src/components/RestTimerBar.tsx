@@ -73,7 +73,7 @@ export function RestTimerBar({
                 height: 28,
                 borderRadius: 6,
                 background: 'transparent',
-                color: soundEnabled ? 'var(--text-secondary)' : 'var(--accent-vermilion-bright)',
+                color: soundEnabled ? 'var(--text-secondary)' : 'var(--accent-bronze-bright)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',

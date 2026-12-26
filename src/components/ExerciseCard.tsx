@@ -426,7 +426,7 @@ export function ExerciseCard({
               width: 30,
               height: 30,
               borderRadius: 6,
-              color: showNotes ? 'var(--accent-vermilion-bright)' : 'var(--text-muted)',
+              color: showNotes ? 'var(--accent-bronze-bright)' : 'var(--text-muted)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
@@ -454,7 +454,7 @@ export function ExerciseCard({
           </span>
           <span>{exercise.technique}</span>
           {effectiveTargetWeight > 0 && (
-            <span className="mono" style={{ color: 'var(--accent-vermilion-bright)', fontWeight: 600, whiteSpace: 'nowrap' }}>
+            <span className="mono" style={{ color: 'var(--accent-bronze-bright)', fontWeight: 600, whiteSpace: 'nowrap' }}>
               Cible {effectiveTargetWeight} kg
             </span>
           )}
@@ -467,7 +467,7 @@ export function ExerciseCard({
           style={{
             marginTop: 10,
             padding: '10px 12px',
-            borderLeft: '2px solid var(--accent-vermilion)',
+            borderLeft: '2px solid var(--accent-bronze)',
             background: 'var(--bg-surface)',
             fontSize: 12.5,
             color: 'var(--text-secondary)',
@@ -598,7 +598,7 @@ export function ExerciseCard({
                     });
                   }}
                   className="mono"
-                  style={{ fontSize: 10.5, color: 'var(--accent-vermilion-bright)', fontWeight: 600 }}
+                  style={{ fontSize: 10.5, color: 'var(--accent-bronze-bright)', fontWeight: 600 }}
                 >
                   Cible {effectiveTargetWeight}
                 </button>

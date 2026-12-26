@@ -8,8 +8,8 @@ import {
   ShieldAlert,
 } from 'lucide-react';
 import { BASE_WORKOUTS, WEEKS_META } from '../data/program';
-import { getCompletionQuote, getSessionQuote } from '../data/quotes';
-import type { AppPreferences, ExerciseLog, WeekId } from '../types/workout';
+import { getCompletionQuote, getSessionQuote, PILLAR_LABELS } from '../data/quotes';
+import type { AppPreferences, ExerciseLog, QuoteFilter, WeekId } from '../types/workout';
 import {
   playSessionCompleteSound,
   playValidationSound,
@@ -20,6 +20,8 @@ import { applyOsgoodKneeRule, computeExerciseTonnage } from '../utils/calculatio
 import { ExerciseCard } from './ExerciseCard';
 import { GuidedRoutineModal } from './GuidedRoutineModal';
 
+const QUOTE_FILTERS: QuoteFilter[] = ['all', 'corps', 'mental', 'esprit'];
+
 interface WorkoutViewProps {
   selectedWeekId: WeekId;
   selectedWorkoutIdx: number;
@@ -27,6 +29,7 @@ interface WorkoutViewProps {
   sessionKneeCheck: Record<string, number>;
   hasSyncConfigured: boolean;
   preferences: AppPreferences;
+  onUpdatePreferences: (patch: Partial<AppPreferences>) => void;
   onSelectWeek: (weekId: WeekId) => void;
   onSelectWorkout: (wIdx: number) => void;
   onUpdateLog: (key: string, next: ExerciseLog) => void;
@@ -44,6 +47,7 @@ export function WorkoutView({
   sessionKneeCheck,
   hasSyncConfigured,
   preferences,
+  onUpdatePreferences,
   onSelectWeek,
   onSelectWorkout,
   onUpdateLog,
@@ -157,7 +161,7 @@ export function WorkoutView({
       </div>
 
       {/* Week Selector */}
-      <div className="pill-scroller" role="tablist" aria-label="Semaines Winter Arc">
+      <div className="pill-scroller" role="tablist" aria-label="Semaines Phase 3">
         {WEEKS_META.map((w) => {
           const active = w.id === selectedWeekId;
           let doneCount = 0;
@@ -229,7 +233,7 @@ export function WorkoutView({
       </div>
 
       {/* Compact Editorial Session Header */}
-      <section style={{ padding: '16px 0 12px' }}>
+      <section style={{ padding: '10px 0 8px' }}>
         <div
           style={{
             display: 'flex',
@@ -276,7 +280,7 @@ export function WorkoutView({
         {/* Compact Directive Toggle + Direct Routine Launch */}
         <div
           style={{
-            marginTop: 12,
+            marginTop: 7,
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
@@ -316,47 +320,71 @@ export function WorkoutView({
             selectedWorkoutIdx,
             weekMeta.isPeak,
             weekMeta.isDeload,
+            preferences.quotePillar,
             quoteOffset
           );
           return (
-            <button
-              type="button"
-              onClick={() => {
-                triggerHapticTap();
-                setQuoteOffset((n) => n + 1);
-              }}
-              aria-label="Changer la citation de motivation"
-              style={{
-                width: '100%',
-                marginTop: 10,
-                padding: '6px 0 6px 10px',
-                borderLeft: '2px solid var(--accent-vermilion)',
-                textAlign: 'left',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: 2,
-              }}
-            >
-              <span
+            <div style={{ marginTop: 6 }}>
+              <div className="pillar-tabs" role="tablist" aria-label="Filtrer les citations par pilier">
+                {QUOTE_FILTERS.map((filter) => {
+                  const active = preferences.quotePillar === filter;
+                  return (
+                    <button
+                      key={filter}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      className={`pillar-tab ${active ? 'active' : ''}`}
+                      onClick={() => {
+                        triggerHapticTap();
+                        setQuoteOffset(0);
+                        onUpdatePreferences({ quotePillar: filter });
+                      }}
+                    >
+                      {PILLAR_LABELS[filter]}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHapticTap();
+                  setQuoteOffset((n) => n + 1);
+                }}
+                aria-label="Changer la citation de motivation"
                 style={{
-                  fontSize: 12,
-                  lineHeight: 1.4,
-                  color: 'var(--text-secondary)',
-                  fontStyle: 'italic',
+                  width: '100%',
+                  padding: '3px 0 3px 10px',
+                  borderLeft: '2px solid var(--accent-bronze)',
+                  textAlign: 'left',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 2,
                 }}
               >
-                « {quote.text} »
-              </span>
-              <span
-                style={{
-                  fontSize: 10.5,
-                  color: 'var(--text-muted)',
-                  fontWeight: 600,
-                }}
-              >
-                — {quote.character} · {quote.anime}
-              </span>
-            </button>
+                <span
+                  style={{
+                    fontSize: 12,
+                    lineHeight: 1.32,
+                    color: 'var(--text-secondary)',
+                    fontStyle: 'italic',
+                  }}
+                >
+                  « {quote.text} »
+                </span>
+                <span
+                  style={{
+                    fontSize: 10.5,
+                    color: 'var(--text-muted)',
+                    fontWeight: 600,
+                  }}
+                >
+                  — {quote.character} · {quote.anime} · {PILLAR_LABELS[quote.pillar]}
+                </span>
+              </button>
+            </div>
           );
         })()}
 
@@ -365,7 +393,7 @@ export function WorkoutView({
             style={{
               marginTop: 10,
               padding: '10px 12px',
-              borderLeft: '2px solid var(--accent-vermilion)',
+              borderLeft: '2px solid var(--accent-bronze)',
               background: 'var(--bg-surface)',
               fontSize: 12.5,
               color: 'var(--text-secondary)',
@@ -545,7 +573,7 @@ export function WorkoutView({
               « {doneQuote.text} »
             </p>
             <span style={{ fontSize: 10.5, color: 'var(--text-secondary)', fontWeight: 600 }}>
-              — {doneQuote.character} · {doneQuote.anime}
+              — {doneQuote.character} · {doneQuote.anime} · {PILLAR_LABELS[doneQuote.pillar]}
             </span>
           </div>
         );

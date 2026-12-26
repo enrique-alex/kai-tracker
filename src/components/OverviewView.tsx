@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { ArrowRight, ChevronDown, ChevronUp } from 'lucide-react';
 import { PROTOCOL_CARDS, WEEKS_META } from '../data/program';
-import type { BiometricEntry, ExerciseLog, WeekId } from '../types/workout';
+import { getDailyReflectionQuote, PILLAR_LABELS } from '../data/quotes';
+import type { AppPreferences, BiometricEntry, ExerciseLog, WeekId } from '../types/workout';
 import { triggerHapticTap } from '../utils/audio';
 import { computeGlobalStats, computeMuscleVolumeForWeek } from '../utils/calculations';
 import { Lift1RMChart, TonnageChart } from './Charts';
@@ -10,14 +11,25 @@ interface OverviewViewProps {
   selectedWeekId: WeekId;
   logs: Record<string, ExerciseLog>;
   biometrics: BiometricEntry[];
+  preferences: AppPreferences;
   onOpenWeek: (weekId: WeekId) => void;
 }
 
-export function OverviewView({ selectedWeekId, logs, biometrics, onOpenWeek }: OverviewViewProps) {
+export function OverviewView({
+  selectedWeekId,
+  logs,
+  biometrics,
+  preferences,
+  onOpenWeek,
+}: OverviewViewProps) {
   const [volumeWeek, setVolumeWeek] = useState<WeekId>(selectedWeekId);
   const [openProtocolId, setOpenProtocolId] = useState<string | null>(null);
+  const [dailyOffset, setDailyOffset] = useState(0);
   const stats = computeGlobalStats(logs, biometrics);
   const muscleVolume = computeMuscleVolumeForWeek(volumeWeek, logs);
+
+  const [todayKey] = useState(() => new Date().toISOString().slice(0, 10));
+  const dailyQuote = getDailyReflectionQuote(todayKey, dailyOffset);
 
   return (
     <div className="editorial-flow">
@@ -35,14 +47,14 @@ export function OverviewView({ selectedWeekId, logs, biometrics, onOpenWeek }: O
           Bilan Phase 3
         </h2>
         <p style={{ margin: '4px 0 0', fontSize: 12.5, color: 'var(--text-muted)' }}>
-          Cycle S17–S24 · Progression, volume et protocoles
+          Phase 3 · S17–S24 · Progression, volume et protocoles
         </p>
 
         {/* Editorial Hairline Metric Strip (No 2x2 Bento Cards) */}
         <div className="metric-strip">
           <div className="metric-cell">
             <div className="metric-label">Complétion</div>
-            <div className="metric-val" style={{ color: 'var(--accent-vermilion-bright)' }}>
+            <div className="metric-val" style={{ color: 'var(--accent-bronze-bright)' }}>
               {stats.globalCompletionPct.toFixed(1)}%
             </div>
             <div className="metric-sub">
@@ -77,6 +89,52 @@ export function OverviewView({ selectedWeekId, logs, biometrics, onOpenWeek }: O
             </div>
           </div>
         </div>
+
+        {preferences.quotesEnabled && (
+          <button
+            type="button"
+            onClick={() => {
+              triggerHapticTap();
+              setDailyOffset((n) => n + 1);
+            }}
+            aria-label="Changer la pensée du jour"
+            style={{
+              width: '100%',
+              marginTop: 18,
+              padding: '6px 0 6px 12px',
+              borderLeft: '2px solid var(--accent-bronze)',
+              textAlign: 'left',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 4,
+            }}
+          >
+            <span
+              style={{
+                fontSize: 10,
+                fontWeight: 600,
+                letterSpacing: '0.06em',
+                textTransform: 'uppercase',
+                color: 'var(--accent-bronze-bright)',
+              }}
+            >
+              Pensée du jour · {PILLAR_LABELS[dailyQuote.pillar]}
+            </span>
+            <span
+              style={{
+                fontSize: 13,
+                lineHeight: 1.45,
+                color: 'var(--text-primary)',
+                fontStyle: 'italic',
+              }}
+            >
+              « {dailyQuote.text} »
+            </span>
+            <span style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 600 }}>
+              — {dailyQuote.character} · {dailyQuote.anime}
+            </span>
+          </button>
+        )}
       </section>
 
       {/* Weekly Tonnage Chart */}
@@ -163,7 +221,7 @@ export function OverviewView({ selectedWeekId, logs, biometrics, onOpenWeek }: O
                       height: '100%',
                       width: `${pct}%`,
                       background:
-                        pct === 100 ? 'var(--accent-jade)' : 'var(--accent-vermilion)',
+                        pct === 100 ? 'var(--accent-jade)' : 'var(--accent-bronze)',
                       transition: 'width 0.25s ease',
                     }}
                   />
@@ -207,7 +265,7 @@ export function OverviewView({ selectedWeekId, logs, biometrics, onOpenWeek }: O
                   <span className="mono" style={{ fontSize: 11, color: 'var(--text-muted)' }}>
                     RPE {w.rpeTarget}
                   </span>
-                  {w.isPeak && <span className="tag tag-vermilion">Pic</span>}
+                  {w.isPeak && <span className="tag tag-bronze">Pic</span>}
                   {w.isDeload && <span className="tag tag-jade">Deload</span>}
                 </div>
                 <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', marginTop: 3 }}>
@@ -244,7 +302,7 @@ export function OverviewView({ selectedWeekId, logs, biometrics, onOpenWeek }: O
       {/* Collapsible Protocols Accordion */}
       <section className="editorial-section">
         <h3 className="section-heading" style={{ marginBottom: 10 }}>
-          Protocoles Winter Arc
+          Protocoles d’entraînement
         </h3>
         <div className="accordion-list">
           {PROTOCOL_CARDS.map((card) => {

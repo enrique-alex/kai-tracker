@@ -1,34 +1,34 @@
 :root {
-  /* Sumi Ink & Washi Ivory Palette */
-  --bg-canvas: #09090b;
-  --bg-surface: #101013;
-  --bg-elevated: #17171b;
-  --bg-interactive: #202026;
-  --bg-input: #0d0d10;
+  /* Encre profonde & Ivoire parchemin */
+  --bg-canvas: #0b0b0d;
+  --bg-surface: #121215;
+  --bg-elevated: #19191d;
+  --bg-interactive: #232328;
+  --bg-input: #0e0e11;
 
-  --border-subtle: rgba(243, 241, 236, 0.08);
-  --border-strong: rgba(243, 241, 236, 0.17);
+  --border-subtle: rgba(241, 237, 228, 0.08);
+  --border-strong: rgba(241, 237, 228, 0.17);
 
-  --text-primary: #f3f1ec;
-  --text-secondary: #a19e95;
-  --text-muted: #66635d;
+  --text-primary: #f1ede4;
+  --text-secondary: #a5a095;
+  --text-muted: #6c675e;
 
-  /* Signature Vermilion (朱) + Desaturated Semantics */
-  --accent-vermilion: #e03c31;
-  --accent-vermilion-bright: #ee5247;
-  --accent-vermilion-dim: rgba(224, 60, 49, 0.12);
+  /* Signature Bronze / Or mat + Desaturated Semantics */
+  --accent-bronze: #c89b54;
+  --accent-bronze-bright: #ddb676;
+  --accent-bronze-dim: rgba(200, 155, 84, 0.13);
 
-  --accent-jade: #3d9e7a;
-  --accent-jade-bright: #58b893;
-  --accent-jade-dim: rgba(61, 158, 122, 0.12);
+  --accent-jade: #4a9b7f;
+  --accent-jade-bright: #64b89b;
+  --accent-jade-dim: rgba(74, 155, 127, 0.13);
 
-  --accent-amber: #d49a3a;
-  --accent-amber-bright: #e0b05d;
-  --accent-amber-dim: rgba(212, 154, 58, 0.12);
+  --accent-amber: #c98e3e;
+  --accent-amber-bright: #ddb06c;
+  --accent-amber-dim: rgba(201, 142, 62, 0.13);
 
-  --accent-crimson: #d94a58;
-  --accent-crimson-bright: #e56a76;
-  --accent-crimson-dim: rgba(217, 74, 88, 0.14);
+  --accent-crimson: #c9535e;
+  --accent-crimson-bright: #de757f;
+  --accent-crimson-dim: rgba(201, 83, 94, 0.14);
 
   --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
@@ -98,7 +98,7 @@ select:focus-visible,
 textarea:focus-visible,
 a:focus-visible,
 label:focus-within {
-  outline: 1.5px solid var(--accent-vermilion);
+  outline: 1.5px solid var(--accent-bronze);
   outline-offset: 2px;
 }
 
@@ -119,7 +119,7 @@ label:focus-within {
   position: sticky;
   top: 0;
   z-index: 40;
-  background: rgba(9, 9, 11, 0.94);
+  background: rgba(11, 11, 13, 0.94);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
   border-bottom: 1px solid var(--border-subtle);
@@ -193,17 +193,17 @@ label:focus-within {
 }
 
 .sync-pill.sync-ok {
-  border-color: rgba(61, 158, 122, 0.4);
+  border-color: rgba(74, 155, 127, 0.42);
   color: var(--accent-jade-bright);
 }
 
 .sync-pill.sync-pending {
-  border-color: rgba(212, 154, 58, 0.42);
+  border-color: rgba(201, 142, 62, 0.42);
   color: var(--accent-amber-bright);
 }
 
 .sync-pill.sync-offline {
-  border-color: rgba(217, 74, 88, 0.42);
+  border-color: rgba(201, 83, 94, 0.42);
   color: var(--accent-crimson-bright);
 }
 
@@ -227,7 +227,7 @@ label:focus-within {
 
 .session-progress-fill {
   height: 100%;
-  background: var(--accent-vermilion);
+  background: var(--accent-bronze);
   transition: width 0.28s ease;
 }
 
@@ -278,7 +278,7 @@ label:focus-within {
 }
 
 .week-pill.active::after {
-  background: var(--accent-vermilion);
+  background: var(--accent-bronze);
 }
 
 .week-pill-label {
@@ -327,7 +327,7 @@ label:focus-within {
 
 .session-tab.active {
   color: var(--text-primary);
-  background: rgba(243, 241, 236, 0.025);
+  background: rgba(241, 237, 228, 0.025);
 }
 
 .session-tab.active::after {
@@ -337,7 +337,7 @@ label:focus-within {
   right: 0;
   bottom: -1px;
   height: 1.5px;
-  background: var(--accent-vermilion);
+  background: var(--accent-bronze);
 }
 
 .session-tab.completed .session-tab-sub {
@@ -484,26 +484,26 @@ label:focus-within {
   background: transparent;
 }
 
-.tag-vermilion {
-  border-color: rgba(224, 60, 49, 0.35);
-  color: var(--accent-vermilion-bright);
-  background: var(--accent-vermilion-dim);
+.tag-bronze {
+  border-color: rgba(200, 155, 84, 0.38);
+  color: var(--accent-bronze-bright);
+  background: var(--accent-bronze-dim);
 }
 
 .tag-jade {
-  border-color: rgba(61, 158, 122, 0.35);
+  border-color: rgba(74, 155, 127, 0.38);
   color: var(--accent-jade-bright);
   background: var(--accent-jade-dim);
 }
 
 .tag-amber {
-  border-color: rgba(212, 154, 58, 0.35);
+  border-color: rgba(201, 142, 62, 0.38);
   color: var(--accent-amber-bright);
   background: var(--accent-amber-dim);
 }
 
 .tag-crimson {
-  border-color: rgba(217, 74, 88, 0.4);
+  border-color: rgba(201, 83, 94, 0.4);
   color: var(--accent-crimson-bright);
   background: var(--accent-crimson-dim);
 }
@@ -531,11 +531,11 @@ label:focus-within {
 }
 
 .exercise-collapsed-row:hover {
-  background: rgba(243, 241, 236, 0.02);
+  background: rgba(241, 237, 228, 0.02);
 }
 
 .exercise-block {
-  padding: 18px 0;
+  padding: 13px 0;
   border-top: 1px solid var(--border-subtle);
   scroll-margin-top: calc(var(--safe-top) + 74px);
   transition: opacity 0.2s ease;
@@ -585,8 +585,8 @@ label:focus-within {
 }
 
 .timer-chip.accent {
-  border-color: rgba(224, 60, 49, 0.42);
-  color: var(--accent-vermilion-bright);
+  border-color: rgba(200, 155, 84, 0.45);
+  color: var(--accent-bronze-bright);
 }
 
 /* Tactile Inputs & Steppers */
@@ -727,11 +727,11 @@ label:focus-within {
   opacity: 0.92;
 }
 
-.btn-vermilion {
+.btn-bronze {
   min-height: 46px;
   padding: 0 16px;
   border-radius: var(--radius-sm);
-  background: var(--accent-vermilion);
+  background: var(--accent-bronze);
   color: #f9f7f4;
   font-size: 13.5px;
   font-weight: 700;
@@ -742,8 +742,8 @@ label:focus-within {
   transition: background 0.15s ease;
 }
 
-.btn-vermilion:hover {
-  background: var(--accent-vermilion-bright);
+.btn-bronze:hover {
+  background: var(--accent-bronze-bright);
 }
 
 .btn-validate {
@@ -764,7 +764,7 @@ label:focus-within {
 
 .btn-validate.done {
   background: var(--accent-jade-dim);
-  border-color: rgba(61, 158, 122, 0.45);
+  border-color: rgba(74, 155, 127, 0.45);
   color: var(--accent-jade-bright);
 }
 
@@ -930,8 +930,8 @@ label:focus-within {
 }
 
 .setting-toggle[aria-checked='true'] {
-  background: var(--accent-vermilion);
-  border-color: var(--accent-vermilion);
+  background: var(--accent-bronze);
+  border-color: var(--accent-bronze);
 }
 
 .setting-toggle[aria-checked='true']::after {
@@ -974,7 +974,7 @@ label:focus-within {
   width: calc(100% - 24px);
   max-width: 560px;
   z-index: 45;
-  background: rgba(16, 16, 19, 0.96);
+  background: rgba(18, 18, 21, 0.96);
   backdrop-filter: blur(18px);
   -webkit-backdrop-filter: blur(18px);
   border: 1px solid var(--border-strong);
@@ -984,7 +984,7 @@ label:focus-within {
 }
 
 .rest-timer-bar.finished {
-  border-color: rgba(61, 158, 122, 0.7);
+  border-color: rgba(74, 155, 127, 0.7);
   animation: timer-done-pulse 1.6s ease-in-out infinite;
 }
 
@@ -996,7 +996,7 @@ label:focus-within {
 
 .rest-timer-progress-fill {
   height: 100%;
-  background: var(--accent-vermilion);
+  background: var(--accent-bronze);
   transition: width 0.3s linear;
 }
 
@@ -1006,10 +1006,10 @@ label:focus-within {
 
 @keyframes timer-done-pulse {
   0%, 100% {
-    border-color: rgba(61, 158, 122, 0.55);
+    border-color: rgba(74, 155, 127, 0.55);
   }
   50% {
-    border-color: rgba(88, 184, 147, 0.95);
+    border-color: rgba(100, 184, 155, 0.95);
   }
 }
 
@@ -1022,9 +1022,7 @@ label:focus-within {
   z-index: 50;
   height: calc(var(--nav-height) + var(--safe-bottom));
   padding-bottom: var(--safe-bottom);
-  background: rgba(9, 9, 11, 0.95);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
+  background: var(--bg-canvas);
   border-top: 1px solid var(--border-subtle);
   display: flex;
   justify-content: center;
@@ -1068,7 +1066,7 @@ label:focus-within {
 }
 
 .nav-item.active::before {
-  background: var(--accent-vermilion);
+  background: var(--accent-bronze);
 }
 
 /* Form Inputs */
@@ -1154,6 +1152,35 @@ label:focus-within {
   to {
     transform: rotate(360deg);
   }
+}
+
+/* Quote Pillar Micro-Filter */
+.pillar-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 3px;
+}
+
+.pillar-tab {
+  position: relative;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  padding: 2px 0;
+  border-bottom: 1.5px solid transparent;
+  transition: color 0.15s ease, border-color 0.15s ease;
+}
+
+.pillar-tab:hover {
+  color: var(--text-secondary);
+}
+
+.pillar-tab.active {
+  color: var(--accent-bronze-bright);
+  border-bottom-color: var(--accent-bronze);
 }
 
 @media (prefers-reduced-motion: reduce) {

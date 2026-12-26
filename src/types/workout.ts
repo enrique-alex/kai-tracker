@@ -108,6 +108,9 @@ export interface SyncSettings {
 
 export type SoundProfile = 'dojo' | 'studio' | 'tactical';
 
+export type QuotePillar = 'corps' | 'mental' | 'esprit';
+export type QuoteFilter = 'all' | QuotePillar;
+
 export interface AppPreferences {
   soundEnabled: boolean;
   soundProfile: SoundProfile;
@@ -116,6 +119,7 @@ export interface AppPreferences {
   notificationsEnabled: boolean;
   wakeLockEnabled: boolean;
   quotesEnabled: boolean;
+  quotePillar: QuoteFilter;
   customTimerStartSec: number;
   customTimerDurationSec: number;
 }

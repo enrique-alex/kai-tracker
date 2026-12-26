@@ -687,8 +687,8 @@ export function App() {
           <div className="brand-group">
             <BrandMark size={30} />
             <div className="brand-text">
-              <h1 className="brand-title">Winter Arc</h1>
-              <p className="brand-sub">冬 · Phase 3 · S17–S24</p>
+              <h1 className="brand-title">KAI</h1>
+              <p className="brand-sub">改 · Phase 3 · S17–S24</p>
             </div>
           </div>
 
@@ -764,6 +764,7 @@ export function App() {
             sessionKneeCheck={state.sessionKneeCheck}
             hasSyncConfigured={hasSyncUrl}
             preferences={state.preferences}
+            onUpdatePreferences={handleUpdatePreferences}
             onSelectWeek={(weekId) => commitState((prev) => ({ ...prev, selectedWeekId: weekId }))}
             onSelectWorkout={(wIdx) =>
               commitState((prev) => ({ ...prev, selectedWorkoutIdx: wIdx }))
@@ -789,6 +790,7 @@ export function App() {
             selectedWeekId={state.selectedWeekId}
             logs={state.logs}
             biometrics={state.biometrics}
+            preferences={state.preferences}
             onOpenWeek={(weekId) =>
               commitState((prev) => ({
                 ...prev,

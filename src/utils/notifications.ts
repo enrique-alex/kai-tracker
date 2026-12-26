@@ -62,7 +62,7 @@ export async function sendTimerFinishedNotification(
   }
 
   const iconUrl = new URL('./icon-192.png', window.location.href).href;
-  const title = 'Repos terminé — Winter Arc';
+  const title = 'Repos terminé — KAI';
   const options: NotificationOptions = {
     body: label || 'Prêt pour la série suivante.',
     icon: iconUrl,

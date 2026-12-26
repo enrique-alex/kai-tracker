@@ -178,6 +178,7 @@ describe('Security, CSV/JSON Sanitization & Sync URL Guards', () => {
     expect(loaded.selectedWeekId).toBe('S19');
     expect(loaded.selectedWorkoutIdx).toBe(2);
     expect(loaded.preferences).toEqual(DEFAULT_PREFERENCES);
+    expect(loaded.preferences.quotePillar).toBe('all');
   });
 
   it('sanitizes invalid preference shapes and values cleanly', () => {
@@ -193,6 +194,7 @@ describe('Security, CSV/JSON Sanitization & Sync URL Guards', () => {
         notificationsEnabled: true,
         wakeLockEnabled: 123,
         quotesEnabled: false,
+        quotePillar: 'invalid_pillar',
         customTimerStartSec: 9999,
         customTimerDurationSec: 1,
       })
@@ -204,8 +206,13 @@ describe('Security, CSV/JSON Sanitization & Sync URL Guards', () => {
       notificationsEnabled: true,
       wakeLockEnabled: true,
       quotesEnabled: false,
+      quotePillar: 'all',
       customTimerStartSec: 600,
       customTimerDurationSec: 2,
     });
+
+    for (const pillar of ['corps', 'mental', 'esprit', 'all'] as const) {
+      expect(sanitizePreferences({ quotePillar: pillar }).quotePillar).toBe(pillar);
+    }
   });
 });

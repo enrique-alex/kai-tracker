@@ -29,13 +29,13 @@ export function TonnageChart({ weeklyStats }: { weeklyStats: WeeklyStat[] }) {
                 y1={y}
                 x2={width - padRight}
                 y2={y}
-                stroke="rgba(243,241,236,0.08)"
+                stroke="rgba(241,237,228,0.08)"
               />
               <text
                 x={padLeft - 8}
                 y={y + 3}
                 textAnchor="end"
-                fill="#66635D"
+                fill="#6C675E"
                 fontSize="10"
                 fontFamily="JetBrains Mono, monospace"
               >
@@ -51,12 +51,12 @@ export function TonnageChart({ weeklyStats }: { weeklyStats: WeeklyStat[] }) {
           const barH = w.tonnage > 0 ? Math.max(4, (w.tonnage / maxTonnage) * chartH) : 2;
           const y = padTop + chartH - barH;
           const fill = w.isDeload
-            ? '#3D9E7A'
+            ? '#4A9B7F'
             : w.isPeak
-            ? '#E03C31'
+            ? '#C89B54'
             : w.tonnage > 0
-            ? '#F3F1EC'
-            : 'rgba(243,241,236,0.14)';
+            ? '#F1EDE4'
+            : 'rgba(241,237,228,0.14)';
 
           return (
             <g key={w.id}>
@@ -66,7 +66,7 @@ export function TonnageChart({ weeklyStats }: { weeklyStats: WeeklyStat[] }) {
                   x={cx}
                   y={y - 7}
                   textAnchor="middle"
-                  fill="#F3F1EC"
+                  fill="#F1EDE4"
                   fontSize="10"
                   fontFamily="JetBrains Mono, monospace"
                   fontWeight="600"
@@ -78,7 +78,7 @@ export function TonnageChart({ weeklyStats }: { weeklyStats: WeeklyStat[] }) {
                 x={cx}
                 y={height - 8}
                 textAnchor="middle"
-                fill="#A19E95"
+                fill="#A5A095"
                 fontSize="10"
                 fontFamily="JetBrains Mono, monospace"
                 fontWeight="600"
@@ -173,8 +173,8 @@ export function Lift1RMChart({ logs }: { logs: Record<string, ExerciseLog> }) {
           const y = padTop + chartH * (1 - r);
           return (
             <g key={i}>
-              <line x1={axisX + 8} y1={y} x2={plotRight + 8} y2={y} stroke="rgba(243,241,236,0.08)" />
-              <text x={axisX} y={y + 3} textAnchor="end" fill="#66635D" fontSize="10" fontFamily="JetBrains Mono, monospace">
+              <line x1={axisX + 8} y1={y} x2={plotRight + 8} y2={y} stroke="rgba(241,237,228,0.08)" />
+              <text x={axisX} y={y + 3} textAnchor="end" fill="#6C675E" fontSize="10" fontFamily="JetBrains Mono, monospace">
                 {Math.round(minVal + span * r)}
               </text>
             </g>
@@ -187,7 +187,7 @@ export function Lift1RMChart({ logs }: { logs: Record<string, ExerciseLog> }) {
             x={plotLeft + idx * stepX}
             y={height - 8}
             textAnchor="middle"
-            fill="#A19E95"
+            fill="#A5A095"
             fontSize="10"
             fontFamily="JetBrains Mono, monospace"
           >
@@ -198,7 +198,7 @@ export function Lift1RMChart({ logs }: { logs: Record<string, ExerciseLog> }) {
         {points.length >= 2 && (
           <polyline
             fill="none"
-            stroke="#3D9E7A"
+            stroke="#4A9B7F"
             strokeWidth="2.2"
             strokeLinecap="round"
             strokeLinejoin="round"
@@ -208,12 +208,12 @@ export function Lift1RMChart({ logs }: { logs: Record<string, ExerciseLog> }) {
 
         {points.map((p) => (
           <g key={p.weekId}>
-            <circle cx={p.x} cy={p.y} r="4.5" fill="#58B893" stroke="#09090B" strokeWidth="2" />
+            <circle cx={p.x} cy={p.y} r="4.5" fill="#64B89B" stroke="#0B0B0D" strokeWidth="2" />
             <text
               x={p.x}
               y={p.y - 11}
               textAnchor="middle"
-              fill="#F3F1EC"
+              fill="#F1EDE4"
               fontSize="10.5"
               fontWeight="600"
               fontFamily="JetBrains Mono, monospace"
@@ -284,7 +284,7 @@ export function BiometricsTrendChart({ biometrics }: { biometrics: BiometricEntr
               y1={y}
               x2={plotRight + 8}
               y2={y}
-              stroke="rgba(243,241,236,0.08)"
+              stroke="rgba(241,237,228,0.08)"
             />
           );
         })}
@@ -295,7 +295,7 @@ export function BiometricsTrendChart({ biometrics }: { biometrics: BiometricEntr
             x={plotLeft + idx * stepX}
             y={trackH - 4}
             textAnchor="middle"
-            fill="#66635D"
+            fill="#6C675E"
             fontSize="10"
             fontFamily="JetBrains Mono, monospace"
           >
@@ -317,12 +317,12 @@ export function BiometricsTrendChart({ biometrics }: { biometrics: BiometricEntr
 
         {pts.map((p) => (
           <g key={p.id}>
-            <circle cx={p.x} cy={p.y} r="4" fill={color} stroke="#09090B" strokeWidth="2" />
+            <circle cx={p.x} cy={p.y} r="4" fill={color} stroke="#0B0B0D" strokeWidth="2" />
             <text
               x={p.x}
               y={p.y - 10}
               textAnchor="middle"
-              fill="#F3F1EC"
+              fill="#F1EDE4"
               fontSize="10.5"
               fontWeight="600"
               fontFamily="JetBrains Mono, monospace"
@@ -340,20 +340,20 @@ export function BiometricsTrendChart({ biometrics }: { biometrics: BiometricEntr
       {weights.length > 0 && (
         <div>
           <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 4, display: 'flex', alignItems: 'center', gap: 6 }}>
-            <span style={{ width: 7, height: 7, borderRadius: 99, background: '#E03C31', display: 'inline-block' }} />
+            <span style={{ width: 7, height: 7, borderRadius: 99, background: '#C89B54', display: 'inline-block' }} />
             Poids à jeun (kg)
           </div>
-          {renderTrack(weights, (b) => toNumeric(b.weight), '#E03C31', 'kg')}
+          {renderTrack(weights, (b) => toNumeric(b.weight), '#C89B54', 'kg')}
         </div>
       )}
 
       {waists.length > 0 && (
         <div style={{ paddingTop: weights.length > 0 ? 12 : 0, borderTop: weights.length > 0 ? '1px solid var(--border-subtle)' : 'none' }}>
           <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 4, display: 'flex', alignItems: 'center', gap: 6 }}>
-            <span style={{ width: 7, height: 7, borderRadius: 99, background: '#F3F1EC', display: 'inline-block' }} />
+            <span style={{ width: 7, height: 7, borderRadius: 99, background: '#F1EDE4', display: 'inline-block' }} />
             Tour de taille (cm)
           </div>
-          {renderTrack(waists, (b) => toNumeric(b.waist), '#F3F1EC', 'cm', '4 3')}
+          {renderTrack(waists, (b) => toNumeric(b.waist), '#F1EDE4', 'cm', '4 3')}
         </div>
       )}
     </div>

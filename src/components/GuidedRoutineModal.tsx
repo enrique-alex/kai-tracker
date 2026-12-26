@@ -241,7 +241,7 @@ export function GuidedRoutineModal({ routineType, preferences, onClose }: Guided
                   idx < stepIdx || completed
                     ? 'var(--accent-jade)'
                     : idx === stepIdx
-                    ? 'var(--accent-vermilion)'
+                    ? 'var(--accent-bronze)'
                     : 'var(--border-strong)',
               }}
             />
@@ -265,7 +265,7 @@ export function GuidedRoutineModal({ routineType, preferences, onClose }: Guided
           </div>
         ) : (
           <div>
-            <div className="mono" style={{ fontSize: 11, color: 'var(--accent-vermilion-bright)', fontWeight: 600, marginBottom: 6 }}>
+            <div className="mono" style={{ fontSize: 11, color: 'var(--accent-bronze-bright)', fontWeight: 600, marginBottom: 6 }}>
               {String(stepIdx + 1).padStart(2, '0')} / {String(steps.length).padStart(2, '0')}
             </div>
             <div style={{ fontSize: 16.5, fontWeight: 700, color: 'var(--text-primary)', lineHeight: 1.3 }}>
@@ -300,7 +300,7 @@ export function GuidedRoutineModal({ routineType, preferences, onClose }: Guided
                   style={{
                     height: '100%',
                     width: `${stepProgressPct}%`,
-                    background: 'var(--accent-vermilion)',
+                    background: 'var(--accent-bronze)',
                     transition: 'width 0.3s linear',
                   }}
                 />
