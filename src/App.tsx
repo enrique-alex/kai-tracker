@@ -25,6 +25,7 @@ import {
 import {
   createDemoPopulatedState,
   getDefaultAppState,
+  hasAnyLocalWorkoutOrBioData,
   loadAppState,
   saveAppState,
   validateAndSanitizeBackupJSON,
@@ -53,6 +54,7 @@ import {
   aggregateHybridSets,
   buildDefaultSetLogs,
   computeEpley1RM,
+  getSmartDefaultTarget,
   normalizeRpeValue,
   parseRepsRange,
   parseSheetNoteToSets,
@@ -523,11 +525,16 @@ export function App() {
           };
         });
 
+        const wasEmpty = !hasAnyLocalWorkoutOrBioData(prev.logs, prev.biometrics);
+        const smartTarget = wasEmpty ? getSmartDefaultTarget(nextLogs) : null;
+
         dirtyKeysRef.current.clear();
         dirtyBioRef.current = false;
 
         return {
           ...prev,
+          selectedWeekId: smartTarget ? smartTarget.weekId : prev.selectedWeekId,
+          selectedWorkoutIdx: smartTarget ? smartTarget.workoutIdx : prev.selectedWorkoutIdx,
           logs: nextLogs,
           biometrics: nextBio,
           pendingQueue: [],
@@ -704,7 +711,7 @@ export function App() {
               ) {
                 executeSync(false);
               } else {
-                executeSync(true);
+                void handlePullFromSheets();
               }
             }}
             className={`sync-pill ${
@@ -822,7 +829,16 @@ export function App() {
             onUpdateSyncSettings={handleUpdateSyncSettings}
             onUpdatePreferences={handleUpdatePreferences}
             onPullFromSheets={handlePullFromSheets}
-            onPushToSheets={() => executeSync(true)}
+            onPushToSheets={async () => {
+              const current = stateRef.current;
+              if (!hasAnyLocalWorkoutOrBioData(current.logs, current.biometrics)) {
+                const ok = window.confirm(
+                  'Ton application locale est actuellement vide (0 séance saisie).\n\nEnvoyer maintenant écraserait les données présentes dans ton Google Sheet.\nSi tu veux récupérer ton historique, annule et clique sur « Importer (Sheet → App) ».\n\nContinuer quand même l’envoi ?'
+                );
+                if (!ok) return;
+              }
+              await executeSync(true);
+            }}
             onLoadDemo={() => {
               commitState((prev) => createDemoPopulatedState(prev));
               notify('Données démo S17–S18 chargées.');

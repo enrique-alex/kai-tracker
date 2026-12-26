@@ -739,19 +739,19 @@ export function SettingsView({
             {testingPing ? 'Test...' : 'Tester'}
           </button>
 
-          <button type="button" onClick={onPullFromSheets} className="btn-secondary">
-            <CloudDownload size={14} />
-            Importer
+          <button type="button" onClick={onPullFromSheets} className="btn-primary" style={{ minHeight: 42 }}>
+            <CloudDownload size={15} />
+            Importer (Sheet → App)
           </button>
 
-          <button type="button" onClick={onPushToSheets} className="btn-primary" style={{ minHeight: 42 }}>
-            <CloudUpload size={15} />
-            Tout envoyer
+          <button type="button" onClick={onPushToSheets} className="btn-secondary">
+            <CloudUpload size={14} />
+            Envoyer (App → Sheet)
           </button>
         </div>
 
         <p style={{ margin: 0, fontSize: 11.5, color: 'var(--text-muted)', lineHeight: 1.45 }}>
-          Safari et la PWA écran d’accueil isolent leurs stockages locaux : utilise Importer si tu ouvres l’app depuis un autre navigateur.
+          Après réinstallation ou sur un nouveau navigateur, clique d’abord sur <strong>Importer (Sheet → App)</strong> pour récupérer ton historique sans écraser le Sheet.
         </p>
 
         {/* Collapsible Code.gs Setup Guide */}

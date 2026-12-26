@@ -5,6 +5,7 @@ import {
   escapeCSVCell,
   exportWorkoutsCSV,
   getDefaultAppState,
+  hasAnyLocalWorkoutOrBioData,
   loadAppState,
   sanitizePreferences,
   validateAndSanitizeBackupJSON,
@@ -214,5 +215,18 @@ describe('Security, CSV/JSON Sanitization & Sync URL Guards', () => {
     for (const pillar of ['corps', 'mental', 'esprit', 'all'] as const) {
       expect(sanitizePreferences({ quotePillar: pillar }).quotePillar).toBe(pillar);
     }
+  });
+
+  it('detects empty vs populated local workout/biometric state to guard against accidental Sheet wipes', () => {
+    const empty = getDefaultAppState();
+    expect(hasAnyLocalWorkoutOrBioData(empty.logs, empty.biometrics)).toBe(false);
+
+    const withLog = getDefaultAppState();
+    withLog.logs['S17_0_0'].done = true;
+    expect(hasAnyLocalWorkoutOrBioData(withLog.logs, withLog.biometrics)).toBe(true);
+
+    const withBio = getDefaultAppState();
+    withBio.biometrics[0].weight = '82.5';
+    expect(hasAnyLocalWorkoutOrBioData(withBio.logs, withBio.biometrics)).toBe(true);
   });
 });

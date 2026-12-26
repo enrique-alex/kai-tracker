@@ -292,6 +292,31 @@ export function saveAppState(state: AppState): void {
   }
 }
 
+export function hasAnyLocalWorkoutOrBioData(
+  logs: Record<string, ExerciseLog>,
+  biometrics: BiometricEntry[]
+): boolean {
+  const hasLog = Object.values(logs).some(
+    (entry) =>
+      entry.done ||
+      entry.actualWeight.trim() !== '' ||
+      entry.actualReps.trim() !== '' ||
+      entry.actualRpe.trim() !== '' ||
+      Boolean(entry.sheetNote && entry.sheetNote.trim() !== '')
+  );
+  if (hasLog) return true;
+  return biometrics.some(
+    (b) =>
+      b.weight.trim() !== '' ||
+      b.waist.trim() !== '' ||
+      b.chest.trim() !== '' ||
+      b.arm.trim() !== '' ||
+      b.thigh.trim() !== '' ||
+      b.date.trim() !== '' ||
+      b.notes.trim() !== ''
+  );
+}
+
 export function createDemoPopulatedState(current: AppState): AppState {
   const logs = buildInitialLogs();
   const biometrics = buildInitialBiometrics();
